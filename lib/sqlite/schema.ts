@@ -1,0 +1,185 @@
+import {
+  COMMON_COLUMNS_SQL,
+  liveUniqueIndexSql,
+  migrateModule,
+  moduleSchemaVersion,
+  SEARCH_COLUMN_SQL,
+} from "@handijitcom/data/sqlite";
+import type {
+  ModuleStep,
+  SqlConnection,
+  Transaction,
+} from "@handijitcom/data/sqlite";
+
+import { EMPLOYEE_TABLES } from "./tables";
+
+const BOOLEAN = (column: string, fallback: 0 | 1): string =>
+  `${column} INTEGER NOT NULL DEFAULT ${String(fallback)} CHECK (${column} IN (0, 1))`;
+
+/**
+ * The module's tables (declared in `EMPLOYEE_TABLES`), in one step: the first version.
+ *
+ * - Every table is a main table with the common columns: a UUIDv7 `id`, `version`, ISO 8601
+ *   `created_at` and `updated_at`, and `deleted_at`. Codes are unique among live rows through
+ *   their folded `code_key` (`@handijitcom/data`'s `uniqueKey`), never `COLLATE NOCASE`; a listed
+ *   name has its Turkish sort key beside it (`name_sort`, `@handijitcom/tr`'s `sortKeyTr`).
+ * - One live card per contact, one live card per `access` user, one live place per staff
+ *   member in a team and one live skill row per staff member and skill are the service's
+ *   rules, not unique indexes: two computers may each add one before they sync, and the merge
+ *   must not refuse the package; the service shows the second one.
+ * - `employee_staff.contact_id` points at `domain-party`'s `party_contact` (the dependency's
+ *   direction, ORTAK §2): its tables are migrated before these. A card's skills are parts of
+ *   it: `parts_changes` counts their writes, so a change of the skills alone moves the card's
+ *   `version` and a second form that read the card before is refused.
+ */
+const EMPLOYEE_SCHEMA_SQL = `
+CREATE TABLE employee_department (
+  ${COMMON_COLUMNS_SQL},
+  parent_id TEXT REFERENCES employee_department (id),
+  kind TEXT NOT NULL CHECK (kind IN ('department', 'team')),
+  code TEXT,
+  code_key TEXT,
+  name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 120),
+  name_sort TEXT NOT NULL DEFAULT '',
+  cost_center TEXT,
+  ${BOOLEAN("is_active", 1)},
+  note TEXT NOT NULL DEFAULT '',
+  ${SEARCH_COLUMN_SQL},
+  CHECK ((code IS NULL) = (code_key IS NULL)),
+  CHECK (parent_id IS NULL OR parent_id <> id)
+);
+${liveUniqueIndexSql("employee_department_code_idx", "employee_department", ["code_key"])};
+CREATE INDEX employee_department_parent_idx ON employee_department (parent_id)
+  WHERE deleted_at IS NULL;
+
+CREATE TABLE employee_skill (
+  ${COMMON_COLUMNS_SQL},
+  code TEXT NOT NULL CHECK (length(code) BETWEEN 1 AND 40),
+  code_key TEXT NOT NULL,
+  name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 120),
+  name_sort TEXT NOT NULL DEFAULT '',
+  kind TEXT NOT NULL CHECK (kind IN ('skill', 'qualification')),
+  ${BOOLEAN("document_required", 0)},
+  validity_months INTEGER CHECK (validity_months IS NULL OR validity_months BETWEEN 1 AND 600),
+  ${BOOLEAN("is_active", 1)},
+  note TEXT NOT NULL DEFAULT '',
+  ${SEARCH_COLUMN_SQL}
+);
+${liveUniqueIndexSql("employee_skill_code_idx", "employee_skill", ["code_key"])};
+
+CREATE TABLE employee_staff (
+  ${COMMON_COLUMNS_SQL},
+  contact_id TEXT NOT NULL REFERENCES party_contact (id),
+  name TEXT NOT NULL,
+  name_sort TEXT NOT NULL DEFAULT '',
+  code TEXT,
+  code_key TEXT,
+  title TEXT NOT NULL DEFAULT '',
+  department_id TEXT REFERENCES employee_department (id),
+  status TEXT NOT NULL CHECK (status IN ('active', 'suspended', 'left')),
+  employment_type TEXT NOT NULL
+    CHECK (employment_type IN ('employee', 'freelancer', 'subcontractor', 'intern', 'volunteer')),
+  hired_on TEXT,
+  left_on TEXT,
+  user_id TEXT,
+  color TEXT,
+  note TEXT NOT NULL DEFAULT '',
+  parts_changes INTEGER NOT NULL DEFAULT 0,
+  ${SEARCH_COLUMN_SQL},
+  CHECK ((code IS NULL) = (code_key IS NULL)),
+  CHECK (left_on IS NULL OR hired_on IS NULL OR left_on >= hired_on)
+);
+${liveUniqueIndexSql("employee_staff_code_idx", "employee_staff", ["code_key"])};
+CREATE INDEX employee_staff_contact_idx ON employee_staff (contact_id) WHERE deleted_at IS NULL;
+CREATE INDEX employee_staff_user_idx ON employee_staff (user_id)
+  WHERE deleted_at IS NULL AND user_id IS NOT NULL;
+CREATE INDEX employee_staff_department_idx ON employee_staff (department_id)
+  WHERE deleted_at IS NULL;
+CREATE INDEX employee_staff_order_idx ON employee_staff (name_sort, id) WHERE deleted_at IS NULL;
+
+CREATE TABLE employee_staff_skill (
+  ${COMMON_COLUMNS_SQL},
+  staff_id TEXT NOT NULL REFERENCES employee_staff (id),
+  skill_id TEXT NOT NULL REFERENCES employee_skill (id),
+  level INTEGER CHECK (level IS NULL OR level BETWEEN 1 AND 5),
+  valid_from TEXT,
+  valid_until TEXT,
+  document_id TEXT,
+  note TEXT NOT NULL DEFAULT '',
+  CHECK (valid_from IS NULL OR valid_until IS NULL OR valid_until >= valid_from)
+);
+CREATE INDEX employee_staff_skill_staff_idx ON employee_staff_skill (staff_id)
+  WHERE deleted_at IS NULL;
+CREATE INDEX employee_staff_skill_skill_idx ON employee_staff_skill (skill_id)
+  WHERE deleted_at IS NULL;
+
+CREATE TABLE employee_team_member (
+  ${COMMON_COLUMNS_SQL},
+  team_id TEXT NOT NULL REFERENCES employee_department (id),
+  staff_id TEXT NOT NULL REFERENCES employee_staff (id),
+  ${BOOLEAN("is_lead", 0)}
+);
+CREATE INDEX employee_team_member_team_idx ON employee_team_member (team_id)
+  WHERE deleted_at IS NULL;
+CREATE INDEX employee_team_member_staff_idx ON employee_team_member (staff_id)
+  WHERE deleted_at IS NULL;
+`;
+
+/** The steps, in order: step `n` takes the tables from version `n - 1` to `n`. */
+const EMPLOYEE_SCHEMA_STEPS: readonly ModuleStep[] = Object.freeze([
+  EMPLOYEE_SCHEMA_SQL,
+]);
+
+/** The version this package's service expects. */
+const EMPLOYEE_SCHEMA_VERSION = EMPLOYEE_SCHEMA_STEPS.length;
+
+/** Options of `migrateEmployeeSchema`. */
+type MigrateEmployeeOptions = {
+  /** The host's transaction helper; default savepoints, which nest in the host's transaction. */
+  transaction?: Transaction;
+};
+
+/**
+ * Brings the module's tables to `EMPLOYEE_SCHEMA_VERSION` with `@handijitcom/data`'s module
+ * migration (`migrateModule`, version in `employee_schema`), inside one transaction.
+ * Idempotent. Call it from a step of the host's migration chain after `migrateDataTables` and
+ * `@handijitcom/domain-party`'s `migratePartySchema` (a staff card points at a contact), never
+ * on its own at start-up. A database newer than this package throws data's
+ * `SchemaTooNewError` instead of being changed.
+ */
+const migrateEmployeeSchema = (
+  db: SqlConnection,
+  { transaction }: MigrateEmployeeOptions = {}
+): { from: number; to: number } =>
+  migrateModule(db, {
+    name: "employee",
+    steps: EMPLOYEE_SCHEMA_STEPS,
+    ...(transaction === undefined ? {} : { transaction }),
+  });
+
+/**
+ * The module as an engine's migration chain takes it (`@handijitcom/engine-kit`'s
+ * `defineEngineModule`): its name, layer, tables and steps, after `party` (a staff card points
+ * at a contact). `employee_schema`, the version table, is among the tables.
+ */
+const EMPLOYEE_MODULE = Object.freeze({
+  name: "employee",
+  layer: "domain",
+  tables: Object.freeze(Object.values(EMPLOYEE_TABLES)),
+  steps: EMPLOYEE_SCHEMA_STEPS,
+  after: Object.freeze(["party"]),
+} as const);
+
+/** The version of the module's tables in `db` (0: none). Reads only. */
+const employeeSchemaVersion = (db: SqlConnection): number =>
+  moduleSchemaVersion(db, "employee");
+
+export {
+  EMPLOYEE_MODULE,
+  EMPLOYEE_SCHEMA_SQL,
+  EMPLOYEE_SCHEMA_STEPS,
+  EMPLOYEE_SCHEMA_VERSION,
+  employeeSchemaVersion,
+  migrateEmployeeSchema,
+};
+export type { MigrateEmployeeOptions };

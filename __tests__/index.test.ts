@@ -1,0 +1,69 @@
+import { describe, expect, test } from "vitest";
+
+import * as pure from "../lib/index";
+import * as sqlite from "../lib/sqlite";
+import * as testing from "../lib/testing";
+
+// The public surface of every entry, name for name (NPM_PACKAGE.md section 12): a name missing
+// or added here is a breaking change or a new feature, never an accident.
+
+describe("entries", () => {
+  test("the pure entry", () => {
+    expect(Object.keys(pure).sort()).toEqual([
+      "DEFAULT_PAGE",
+      "EMPLOYEE_API_METHODS",
+      "EMPLOYEE_ERROR_REVIVERS",
+      "EMPLOYEE_RECORD_TYPES",
+      "EMPLOYEE_REFUSAL_CODES",
+      "EMPLOYEE_TEXTS",
+      "EMPLOYEE_WRITE_METHODS",
+      "EMPLOYMENT_TYPES",
+      "EmployeeError",
+      "LIMITS",
+      "SKILL_KINDS",
+      "SKILL_LEVELS",
+      "STAFF_STATUSES",
+      "UNIT_KINDS",
+      "VALIDITY_STATUSES",
+      "addMonths",
+      "asEmployeeClient",
+      "createEmployeeClient",
+      "createEmployeeDispatcher",
+      "employeeError",
+      "hasErrors",
+      "holdsSkill",
+      "isEmployeeError",
+      "isPlannable",
+      "reviveEmployeeError",
+      "skillCodeOf",
+      "staffLabel",
+      "toFieldIssues",
+      "validateDepartmentInput",
+      "validateSkillInput",
+      "validateStaffInput",
+      "validateTeamMemberInput",
+      "validityOf",
+    ]);
+    expect(pure.EMPLOYEE_RECORD_TYPES.staff).toBe("employee.staff");
+    expect(Object.isFrozen(pure.EMPLOYEE_API_METHODS)).toBe(true);
+  });
+
+  test("the sqlite and testing entries", () => {
+    expect(Object.keys(sqlite).sort()).toEqual([
+      "EMPLOYEE_MODULE",
+      "EMPLOYEE_SCHEMA_SQL",
+      "EMPLOYEE_SCHEMA_STEPS",
+      "EMPLOYEE_SCHEMA_VERSION",
+      "EMPLOYEE_TABLES",
+      "createEmployeeService",
+      "createStaffResolver",
+      "employeeSchemaVersion",
+      "migrateEmployeeSchema",
+      "seedSkillId",
+    ]);
+    expect(Object.keys(testing).sort()).toEqual([
+      "createMemoryDocuments",
+      "createMemoryUsers",
+    ]);
+  });
+});
