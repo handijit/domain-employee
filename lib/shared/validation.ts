@@ -5,6 +5,10 @@ import { slugify } from "@handijitcom/tr";
 import type {
   DepartmentInput,
   EmploymentType,
+  LedgerEntryChange,
+  LedgerEntryInput,
+  LedgerKind,
+  SalaryInput,
   SkillInput,
   SkillKind,
   SkillSeed,
@@ -17,7 +21,9 @@ import type {
 import {
   COLOR_PATTERN,
   EMPLOYMENT_TYPES,
+  LEDGER_KINDS,
   LIMITS,
+  MONTH_PATTERN,
   SKILL_CODE_PATTERN,
   SKILL_KINDS,
   SKILL_LEVELS,
@@ -149,6 +155,51 @@ const createForm = (texts: EmployeeTexts) => {
     return undefined;
   };
 
+  /** A required calendar day. */
+  const requiredDay = (field: string, value: unknown): string | undefined => {
+    if (value === undefined || blank(value)) {
+      set(field, t.required);
+      return undefined;
+    }
+    return day(field, value) ?? undefined;
+  };
+
+  /** A month `YYYY-MM`; `required` refuses it left out or blank. */
+  const month = (
+    field: string,
+    value: unknown,
+    required = false
+  ): string | undefined => {
+    if (value === undefined || blank(value)) {
+      if (required) set(field, t.required);
+      return undefined;
+    }
+    if (isText(value) && MONTH_PATTERN.test(value.trim())) return value.trim();
+    set(field, t.invalidMonth);
+    return undefined;
+  };
+
+  /** An amount in kuruş: a whole number from `min` to `LIMITS.amount`. */
+  const money = (
+    field: string,
+    value: unknown,
+    min: 0 | 1,
+    required = false
+  ): number | undefined => {
+    if (value === undefined) {
+      if (required) set(field, t.required);
+      return undefined;
+    }
+    if (
+      Number.isSafeInteger(value) &&
+      (value as number) >= min &&
+      (value as number) <= LIMITS.amount
+    )
+      return value as number;
+    set(field, min === 0 ? t.invalidSalary : t.invalidAmount);
+    return undefined;
+  };
+
   /** An id with the version the caller read: both, or neither (a new record). */
   const target = (
     input: { id?: unknown; version?: unknown },
@@ -171,6 +222,9 @@ const createForm = (texts: EmployeeTexts) => {
     text,
     nullableText,
     day,
+    requiredDay,
+    month,
+    money,
     id,
     requiredId,
     choice,
@@ -451,15 +505,126 @@ const validateTeamMemberInput = (
   return { value, fields: form.fields };
 };
 
+// ----------------------------------------------------------------------------------- ledger ---
+
+/** A salary as checked (`ledger.setSalary`). */
+type CheckedSalary = {
+  staffId: string | undefined;
+  validFrom: string | undefined;
+  amount: number | undefined;
+  note: string | undefined;
+  /** The version of the salary already set from that month, or null. */
+  version: number | null;
+};
+
+/** The checks of a salary (`ledger.setSalary`). */
+const validateSalaryInput = (
+  input: SalaryInput,
+  texts: EmployeeTexts
+): Checked<CheckedSalary> => {
+  assertObject(input, "validateSalaryInput");
+  const form = createForm(texts);
+  if (
+    input.version !== undefined &&
+    (!Number.isSafeInteger(input.version) || input.version < 1)
+  )
+    throw new TypeError(
+      "ledger.setSalary: version must be the saved version (a whole number from 1)"
+    );
+  const value: CheckedSalary = {
+    staffId: form.requiredId("staffId", input.staffId),
+    validFrom: form.month("validFrom", input.validFrom, true),
+    amount: form.money("amount", input.amount, 0, true),
+    note: form.text("note", input.note, LIMITS.note),
+    version: input.version ?? null,
+  };
+  return { value, fields: form.fields };
+};
+
+/** A ledger entry as checked; `undefined` is a field left out (a change keeps it). */
+type CheckedLedgerEntry = {
+  id: string | null;
+  version: number | null;
+  staffId: string | undefined;
+  kind: LedgerKind | undefined;
+  date: string | undefined;
+  month: string | undefined;
+  amount: number | undefined;
+  description: string | undefined;
+  sourceType: string | null | undefined;
+  sourceId: string | null | undefined;
+  cashMovementId: string | null | undefined;
+};
+
+/**
+ * The checks of a ledger entry: a new one (`ledger.record`: `staffId`, `kind`, `date` and
+ * `amount` required) or a change (`ledger.update`: `id` and `version`; the staff member and
+ * the source are not read).
+ */
+const validateLedgerEntryInput = (
+  input: LedgerEntryInput | LedgerEntryChange,
+  texts: EmployeeTexts
+): Checked<CheckedLedgerEntry> => {
+  assertObject(input, "validateLedgerEntryInput");
+  const form = createForm(texts);
+  const t = texts.fields;
+  const { id, version } = form.target(
+    input as { id?: unknown; version?: unknown },
+    "ledger.update"
+  );
+  // A bad id is a field error, not a new entry: only an input without `id` records one.
+  const created =
+    id === null && ((input as { id?: unknown }).id ?? null) === null;
+  const entry = input as Partial<LedgerEntryInput>;
+  const staffId = created
+    ? form.requiredId("staffId", entry.staffId)
+    : undefined;
+  if (created && entry.kind === undefined) form.set("kind", t.required);
+  const value: CheckedLedgerEntry = {
+    id,
+    version,
+    staffId,
+    kind: form.choice("kind", entry.kind, LEDGER_KINDS),
+    date:
+      created || entry.date !== undefined
+        ? form.requiredDay("date", entry.date)
+        : undefined,
+    month: form.month("month", entry.month),
+    amount: form.money("amount", entry.amount, 1, created),
+    description: form.text(
+      "description",
+      entry.description,
+      LIMITS.description
+    ),
+    sourceType: created
+      ? form.nullableText("sourceType", entry.sourceType, LIMITS.source)
+      : undefined,
+    sourceId: created
+      ? form.nullableText("sourceId", entry.sourceId, LIMITS.source)
+      : undefined,
+    cashMovementId: form.id("cashMovementId", entry.cashMovementId),
+  };
+  // A source is named by both its type and its id, or not at all.
+  const hasType = (value.sourceType ?? null) !== null;
+  const hasId = (value.sourceId ?? null) !== null;
+  if (hasType !== hasId)
+    form.set(hasType ? "sourceId" : "sourceType", t.sourceIncomplete);
+  return { value, fields: form.fields };
+};
+
 export {
   skillCodeOf,
   validateDepartmentInput,
+  validateLedgerEntryInput,
+  validateSalaryInput,
   validateSkillInput,
   validateStaffInput,
   validateTeamMemberInput,
 };
 export type {
   CheckedDepartment,
+  CheckedLedgerEntry,
+  CheckedSalary,
   CheckedSkill,
   CheckedStaff,
   CheckedStaffSkill,

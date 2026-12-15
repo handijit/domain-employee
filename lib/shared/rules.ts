@@ -1,6 +1,7 @@
 import { daysBetween, getDaysInMonth } from "@handijitcom/date";
 
-import type { StaffStatus, ValidityStatus } from "../types/model";
+import type { LedgerKind, StaffStatus, ValidityStatus } from "../types/model";
+import { LEDGER_EFFECTS, MONTH_PATTERN } from "./constants";
 
 // The module's rules that every process shares: a qualification's end from its length, whether
 // a staff member's skill holds on a day, and how another package labels a staff member. Pure:
@@ -83,5 +84,91 @@ const staffLabel = (name: string, title: string): string =>
 /** Whether a staff member can be planned. */
 const isPlannable = (status: StaffStatus): boolean => status === "active";
 
-export { addMonths, holdsSkill, isPlannable, staffLabel, validityOf };
-export type { ValidityInput };
+// ------------------------------------------------------------------------------------ ledger ---
+
+/** Whether a value is a month `YYYY-MM` (years 1900 to 2999). */
+const isMonth = (value: unknown): value is string =>
+  typeof value === "string" && MONTH_PATTERN.test(value);
+
+/** The month `YYYY-MM` of a calendar day `YYYY-MM-DD`. */
+const monthOf = (day: string): string => day.slice(0, 7);
+
+/** The month `count` months after `month` (`YYYY-MM`; before it when `count` is negative). */
+const shiftMonth = (month: string, count: number): string => {
+  const index = Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1;
+  const next = index + count;
+  const year = Math.floor(next / 12);
+  return `${String(year).padStart(4, "0")}-${String(next - year * 12 + 1).padStart(2, "0")}`;
+};
+
+/** A monthly salary from a month on (`ledger.setSalary`), as the accrual reads it. */
+type SalaryStep = { validFrom: string; amount: number };
+
+/** The days a staff member joined and left, as the accrual reads them. */
+type Employment = { hiredOn: string | null; leftOn: string | null };
+
+/**
+ * The salary in effect in `month`: the one with the latest start on or before it (of two with
+ * the same start, the later in the list), or null before the first.
+ */
+const salaryIn = (
+  steps: readonly SalaryStep[],
+  month: string
+): number | null => {
+  let found: SalaryStep | null = null;
+  for (const step of steps)
+    if (
+      step.validFrom <= month &&
+      (found === null || step.validFrom >= found.validFrom)
+    )
+      found = step;
+  return found === null ? null : found.amount;
+};
+
+/**
+ * The salary a staff member is owed for each month, from the first salary's start through
+ * `until`: the salary in effect that month, a whole month for every month worked (no
+ * proration), none before the month of `hiredOn` or after the month of `leftOn`. Only the
+ * months that accrue are in the map, in order.
+ */
+const accruedSalaries = (
+  steps: readonly SalaryStep[],
+  employment: Employment,
+  until: string
+): Map<string, number> => {
+  const accrued = new Map<string, number>();
+  if (steps.length === 0) return accrued;
+  const first = steps.reduce(
+    (earliest, step) => (step.validFrom < earliest ? step.validFrom : earliest),
+    until
+  );
+  const hired =
+    employment.hiredOn === null ? null : monthOf(employment.hiredOn);
+  const left = employment.leftOn === null ? null : monthOf(employment.leftOn);
+  for (let month = first; month <= until; month = shiftMonth(month, 1)) {
+    if (hired !== null && month < hired) continue;
+    if (left !== null && month > left) break;
+    const amount = salaryIn(steps, month);
+    if (amount !== null) accrued.set(month, amount);
+  }
+  return accrued;
+};
+
+/** What an entry does to what the person is owed: its amount, minus it, or 0. */
+const ledgerEffect = (kind: LedgerKind, amount: number): number =>
+  LEDGER_EFFECTS[kind] === 0 ? 0 : LEDGER_EFFECTS[kind] * amount;
+
+export {
+  accruedSalaries,
+  addMonths,
+  holdsSkill,
+  isMonth,
+  isPlannable,
+  ledgerEffect,
+  monthOf,
+  salaryIn,
+  shiftMonth,
+  staffLabel,
+  validityOf,
+};
+export type { Employment, SalaryStep, ValidityInput };

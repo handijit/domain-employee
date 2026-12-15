@@ -77,7 +77,9 @@ describe("bridge", () => {
     );
     expect([...EMPLOYEE_API_METHODS].sort()).toEqual(names.sort());
     expect(EMPLOYEE_WRITE_METHODS[0]).toBe("staff.save");
-    expect(EMPLOYEE_WRITE_METHODS.length).toBe(13);
+    expect(EMPLOYEE_WRITE_METHODS.length).toBe(18);
+    expect(EMPLOYEE_WRITE_METHODS).toContain("ledger.record");
+    expect(EMPLOYEE_WRITE_METHODS).not.toContain("ledger.balance");
   });
 
   test("a local client answers, revives refusals and refuses writes when read-only", async () => {

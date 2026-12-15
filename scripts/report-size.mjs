@@ -6,8 +6,8 @@ import { brotliCompressSync, gzipSync } from "node:zlib";
 // bundler minifies), so the budgets catch an accidentally bundled peer or a copy of another
 // entry.
 const BUDGETS = {
-  "build/index.mjs": 9_200,
-  "build/sqlite.mjs": 13_700,
+  "build/index.mjs": 11_900,
+  "build/sqlite.mjs": 18_000,
   "build/testing.mjs": 800,
 };
 const OUTPUTS = [

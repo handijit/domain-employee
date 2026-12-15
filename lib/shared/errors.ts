@@ -13,9 +13,10 @@ import type { EmployeeTexts } from "./texts";
  *
  * - `INVALID`: an input to correct (`fields` names each field and what to do), a unit placed
  *   under itself or a department under a team, a person put in a unit that is not a team.
- * - `NOT_FOUND`: the record (a card, a unit, a skill, a team place, a contact, a user) does not
- *   exist (any more).
- * - `CONFLICT`: a code, a contact, a user or a team place another live record already holds.
+ * - `NOT_FOUND`: the record (a card, a unit, a skill, a team place, a contact, a user, a
+ *   salary, a ledger entry) does not exist (any more).
+ * - `CONFLICT`: a code, a contact, a user or a team place another live record already holds; a
+ *   salary already set from that month; a source (the engine's record) already posted.
  * - `BLOCKED`: something stands on the record (units, staff or members under a unit, cards
  *   holding a skill).
  *
@@ -37,12 +38,16 @@ const EMPLOYEE_REFUSAL_CODES: Readonly<
   departmentNotFound: "NOT_FOUND",
   skillNotFound: "NOT_FOUND",
   teamMemberNotFound: "NOT_FOUND",
+  salaryNotFound: "NOT_FOUND",
+  ledgerEntryNotFound: "NOT_FOUND",
   contactHasStaff: "CONFLICT",
   staffCodeTaken: "CONFLICT",
   userTaken: "CONFLICT",
   departmentCodeTaken: "CONFLICT",
   skillCodeTaken: "CONFLICT",
   teamMemberExists: "CONFLICT",
+  salaryExists: "CONFLICT",
+  ledgerSourceTaken: "CONFLICT",
   departmentHasChildren: "BLOCKED",
   departmentHasStaff: "BLOCKED",
   departmentHasMembers: "BLOCKED",

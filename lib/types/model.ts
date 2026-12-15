@@ -1,5 +1,6 @@
 import type {
   EMPLOYMENT_TYPES,
+  LEDGER_KINDS,
   SKILL_KINDS,
   STAFF_STATUSES,
   UNIT_KINDS,
@@ -7,6 +8,8 @@ import type {
 } from "../shared/constants";
 import type {
   DepartmentId,
+  LedgerEntryId,
+  SalaryId,
   SkillId,
   StaffId,
   StaffSkillId,
@@ -18,6 +21,7 @@ type EmploymentType = (typeof EMPLOYMENT_TYPES)[number];
 type UnitKind = (typeof UNIT_KINDS)[number];
 type SkillKind = (typeof SKILL_KINDS)[number];
 type ValidityStatus = (typeof VALIDITY_STATUSES)[number];
+type LedgerKind = (typeof LEDGER_KINDS)[number];
 
 /** What every record of the module carries (ORTAK §3). */
 type RecordMeta = {
@@ -316,12 +320,173 @@ type ValidityRow = {
   documentId: string | null;
 };
 
+// ------------------------------------------------------------------------------------ ledger ---
+
+/**
+ * A staff member's monthly net salary from a month on, until the next one starts. No payroll is
+ * worked out: the amount is what the person is owed for each month they work.
+ */
+type Salary = RecordMeta & {
+  id: SalaryId;
+  staffId: StaffId;
+  /** The first month it applies to, `YYYY-MM`. */
+  validFrom: string;
+  /** The monthly net salary in kuruş (0 or more). */
+  amount: number;
+  note: string;
+};
+
+/**
+ * A salary to set (`ledger.setSalary`): from a month on. One live salary per staff member and
+ * month: the one already set from that month is changed only with the `version` read.
+ */
+type SalaryInput = {
+  staffId: string;
+  /** `YYYY-MM`. */
+  validFrom: string;
+  /** Kuruş, 0 or more. */
+  amount: number;
+  note?: string;
+  /** The version of the salary already set from that month, to replace it. */
+  version?: number;
+};
+
+/** An entry of a staff member's ledger (tek hesap). */
+type LedgerEntry = RecordMeta & {
+  id: LedgerEntryId;
+  staffId: StaffId;
+  /** The staff member's name (from the card). */
+  staffName: string;
+  kind: LedgerKind;
+  /** The day it happened, `YYYY-MM-DD`. */
+  date: string;
+  /** The month it counts in, `YYYY-MM` (by default the date's month). */
+  month: string;
+  /** Kuruş, more than 0. */
+  amount: number;
+  /** What it does to what the person is owed: `amount`, `-amount` or 0 (`LEDGER_EFFECTS`). */
+  effect: number;
+  description: string;
+  /** The engine's record that posted it (a commission period), or null. */
+  sourceType: string | null;
+  sourceId: string | null;
+  /** The cash movement the engine posted for it, or null. */
+  cashMovementId: string | null;
+};
+
+/** An entry to record (`ledger.record`). */
+type LedgerEntryInput = {
+  staffId: string;
+  kind: LedgerKind;
+  /** `YYYY-MM-DD`. */
+  date: string;
+  /** `YYYY-MM`; default the date's month. */
+  month?: string;
+  /** Kuruş, more than 0. */
+  amount: number;
+  description?: string;
+  /**
+   * The engine's record that posted it, both or neither: one live entry per source (an approved
+   * commission period is posted to a person once).
+   */
+  sourceType?: string | null;
+  sourceId?: string | null;
+  cashMovementId?: string | null;
+};
+
+/**
+ * A change of an entry (`ledger.update`): its `id`, the `version` read and the fields to change
+ * (left out: kept). The staff member and the source stay. When only the date changes, the month
+ * follows it if it was the old date's month.
+ */
+type LedgerEntryChange = {
+  id: string;
+  version: number;
+  kind?: LedgerKind;
+  date?: string;
+  month?: string;
+  amount?: number;
+  description?: string;
+  cashMovementId?: string | null;
+};
+
+/** What `ledger.entries` filters on. */
+type LedgerEntryQuery = {
+  staffId?: string;
+  kind?: LedgerKind;
+  /** Days `YYYY-MM-DD`, both ends included. */
+  from?: string;
+  to?: string;
+  /** Words matched against the description (Turkish-folded, word starts). */
+  search?: string;
+  offset?: number;
+  /** Default 50, at most 500. */
+  limit?: number;
+};
+
+/** A page of the history, newest first. */
+type LedgerEntryList = { rows: LedgerEntry[]; total: number };
+
+/**
+ * A staff member's account in kuruş: `entitlement` = `salary` + `commission` + `ownExpenses`,
+ * `remaining` (kalan alacak) = `entitlement` - `paid` (negative when paid ahead).
+ * `businessExpenses` is the staff cost the business paid for the person, outside the balance.
+ */
+type LedgerTotals = {
+  /** The salary accrued for the months worked. */
+  salary: number;
+  commission: number;
+  ownExpenses: number;
+  entitlement: number;
+  /** Advances, partial payments and salary payments. */
+  paid: number;
+  remaining: number;
+  businessExpenses: number;
+};
+
+/** What `ledger.balance` reads. */
+type LedgerBalanceQuery = {
+  staffId: string;
+  /** Up to and including this month, `YYYY-MM`; default this month. */
+  month?: string;
+};
+
+/** What `ledger.months` reads: both months included. */
+type LedgerMonthsQuery = { staffId: string; from: string; to: string };
+
+/**
+ * One month of a staff member's account: that month's amounts, and `remaining`, what the person
+ * is owed at the month's end (every month before it included).
+ */
+type LedgerMonth = LedgerTotals & { month: string };
+
+/** What `ledger.summary` reads. */
+type LedgerSummaryQuery = {
+  /** Default `active`; `all` for every status. */
+  status?: StaffStatus | "all";
+  /** Words matched against name, code and title. */
+  search?: string;
+  /** Up to and including this month; default this month. */
+  month?: string;
+};
+
+/** A staff card's account in a list, up to the month asked. */
+type LedgerSummaryRow = Omit<
+  LedgerTotals,
+  "salary" | "commission" | "ownExpenses"
+> & {
+  staffId: StaffId;
+  name: string;
+  /** The salary in effect in the month asked, or null for none. */
+  monthlySalary: number | null;
+};
+
 // ------------------------------------------------------------------------------------ events ---
 
 /**
  * What the service tells the host inside the write's transaction (engine-kit's event hook):
- * a scheduling resource follows a staff card's name, status and skills; a throw refuses the
- * write and undoes it.
+ * a scheduling resource follows a staff card's name, status and skills, the engine posts or
+ * takes back the cash movement of a ledger entry; a throw refuses the write and undoes it.
  */
 type EmployeeEvent =
   | { type: "employee.staff.saved"; staff: Staff; created: boolean }
@@ -332,7 +497,11 @@ type EmployeeEvent =
       staffId: StaffId;
       userId: string | null;
       previousUserId: string | null;
-    };
+    }
+  | { type: "employee.salary.saved"; salary: Salary; created: boolean }
+  | { type: "employee.salary.removed"; salary: Salary }
+  | { type: "employee.ledger.saved"; entry: LedgerEntry; created: boolean }
+  | { type: "employee.ledger.removed"; entry: LedgerEntry };
 
 export type {
   Department,
@@ -341,7 +510,21 @@ export type {
   DepartmentNode,
   EmployeeEvent,
   EmploymentType,
+  LedgerBalanceQuery,
+  LedgerEntry,
+  LedgerEntryChange,
+  LedgerEntryInput,
+  LedgerEntryList,
+  LedgerEntryQuery,
+  LedgerKind,
+  LedgerMonth,
+  LedgerMonthsQuery,
+  LedgerSummaryQuery,
+  LedgerSummaryRow,
+  LedgerTotals,
   RecordMeta,
+  Salary,
+  SalaryInput,
   Skill,
   SkillFields,
   SkillInput,

@@ -4,6 +4,8 @@ import {
   EMPLOYEE_TEXTS,
   skillCodeOf,
   validateDepartmentInput,
+  validateLedgerEntryInput,
+  validateSalaryInput,
   validateSkillInput,
   validateStaffInput,
   validateTeamMemberInput,
@@ -313,5 +315,114 @@ describe("validateTeamMemberInput", () => {
       },
     });
     expect(() => validateTeamMemberInput([] as never, t)).toThrow(TypeError);
+  });
+});
+
+describe("validateSalaryInput", () => {
+  test("a clean salary and its errors", () => {
+    expect(
+      validateSalaryInput(
+        { staffId: ID, validFrom: " 2026-10 ", amount: 0, version: 2 },
+        t
+      )
+    ).toEqual({
+      value: {
+        staffId: ID,
+        validFrom: "2026-10",
+        amount: 0,
+        note: undefined,
+        version: 2,
+      },
+      fields: {},
+    });
+    expect(
+      validateSalaryInput(
+        { staffId: ID, validFrom: 202610 as never, amount: 100_000_000_001 },
+        t
+      ).fields
+    ).toEqual({
+      validFrom: t.fields.invalidMonth,
+      amount: t.fields.invalidSalary,
+    });
+    expect(() =>
+      validateSalaryInput(
+        { staffId: ID, validFrom: "2026-10", amount: 1, version: 1.5 },
+        t
+      )
+    ).toThrow(TypeError);
+  });
+});
+
+describe("validateLedgerEntryInput", () => {
+  test("a new entry: defaults left out, source both or neither", () => {
+    const { value, fields } = validateLedgerEntryInput(
+      {
+        staffId: ID,
+        kind: "commission",
+        date: "2026-11-30",
+        month: "",
+        amount: 1,
+        sourceType: " period ",
+        sourceId: " p1 ",
+      },
+      t
+    );
+    expect(fields).toEqual({});
+    expect(value).toEqual({
+      id: null,
+      version: null,
+      staffId: ID,
+      kind: "commission",
+      date: "2026-11-30",
+      month: undefined,
+      amount: 1,
+      description: undefined,
+      sourceType: "period",
+      sourceId: "p1",
+      cashMovementId: undefined,
+    });
+    expect(
+      validateLedgerEntryInput(
+        {
+          staffId: ID,
+          kind: "advance",
+          date: "2026-11-30",
+          amount: 1,
+          sourceType: "x",
+          sourceId: " ",
+        },
+        t
+      ).fields
+    ).toEqual({ sourceId: t.fields.sourceIncomplete });
+    expect(
+      validateLedgerEntryInput(
+        {
+          staffId: ID,
+          kind: "advance",
+          date: null as never,
+          amount: "1" as never,
+        },
+        t
+      ).fields
+    ).toEqual({ date: t.fields.required, amount: t.fields.invalidAmount });
+  });
+
+  test("a change reads only what it changes, never the staff or the source", () => {
+    const { value, fields } = validateLedgerEntryInput(
+      { id: ID, version: 3, staffId: "x", sourceType: "s" } as never,
+      t
+    );
+    expect(fields).toEqual({});
+    expect(value).toMatchObject({
+      id: ID,
+      version: 3,
+      staffId: undefined,
+      kind: undefined,
+      date: undefined,
+      amount: undefined,
+      sourceType: undefined,
+      sourceId: undefined,
+    });
+    expect(() => validateLedgerEntryInput(5 as never, t)).toThrow(TypeError);
   });
 });

@@ -1,9 +1,17 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  accruedSalaries,
   addMonths,
   holdsSkill,
+  isMonth,
   isPlannable,
+  LEDGER_EFFECTS,
+  LEDGER_KINDS,
+  ledgerEffect,
+  monthOf,
+  salaryIn,
+  shiftMonth,
   staffLabel,
   validityOf,
 } from "../../lib/index";
@@ -109,5 +117,63 @@ describe("small rules", () => {
     expect(
       ["active", "suspended", "left"].map((s) => isPlannable(s as never))
     ).toEqual([true, false, false]);
+  });
+});
+
+describe("ledger rules", () => {
+  test("months: isMonth, monthOf and shiftMonth", () => {
+    expect(isMonth("2026-11")).toBe(true);
+    expect(isMonth("2026-13")).toBe(false);
+    expect(isMonth("1899-12")).toBe(false);
+    expect(isMonth(202611)).toBe(false);
+    expect(monthOf("2026-11-12")).toBe("2026-11");
+    expect(shiftMonth("2026-11", 2)).toBe("2027-01");
+    expect(shiftMonth("2026-01", -1)).toBe("2025-12");
+    expect(shiftMonth("2026-05", 0)).toBe("2026-05");
+  });
+
+  test("ledgerEffect follows LEDGER_EFFECTS", () => {
+    expect(LEDGER_KINDS.map((kind) => ledgerEffect(kind, 100))).toEqual([
+      100, 100, 0, -100, -100,
+    ]);
+    expect(Object.is(ledgerEffect("business_expense", 5), 0)).toBe(true);
+    expect(LEDGER_EFFECTS.advance).toBe(-1);
+  });
+
+  test("salaryIn: the latest start on or before the month; the later of a tie", () => {
+    const steps = [
+      { validFrom: "2026-10", amount: 1 },
+      { validFrom: "2027-01", amount: 3 },
+      { validFrom: "2026-10", amount: 2 },
+    ];
+    expect(salaryIn(steps, "2026-09")).toBeNull();
+    expect(salaryIn(steps, "2026-12")).toBe(2);
+    expect(salaryIn(steps, "2027-05")).toBe(3);
+    expect(salaryIn([], "2027-05")).toBeNull();
+  });
+
+  test("accruedSalaries: whole months worked, from the first salary", () => {
+    const steps = [
+      { validFrom: "2026-12", amount: 20 },
+      { validFrom: "2026-10", amount: 10 },
+    ];
+    const open = { hiredOn: null, leftOn: null };
+    expect([...accruedSalaries(steps, open, "2027-01")]).toEqual([
+      ["2026-10", 10],
+      ["2026-11", 10],
+      ["2026-12", 20],
+      ["2027-01", 20],
+    ]);
+    expect(
+      [
+        ...accruedSalaries(
+          steps,
+          { hiredOn: "2026-11-30", leftOn: "2026-12-01" },
+          "2027-06"
+        ),
+      ].map(([month]) => month)
+    ).toEqual(["2026-11", "2026-12"]);
+    expect(accruedSalaries([], open, "2027-01").size).toBe(0);
+    expect(accruedSalaries(steps, open, "2026-09").size).toBe(0);
   });
 });

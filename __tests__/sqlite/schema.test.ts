@@ -1,12 +1,14 @@
 import { DatabaseSync } from "node:sqlite";
 
-import { migrateDataTables } from "@handijitcom/data/sqlite";
+import { migrateDataTables, migrateModule } from "@handijitcom/data/sqlite";
 import { migratePartySchema } from "@handijitcom/domain-party/sqlite";
 import { describe, expect, test } from "vitest";
 
 import {
   createStaffResolver,
+  EMPLOYEE_LEDGER_SQL,
   EMPLOYEE_MODULE,
+  EMPLOYEE_SCHEMA_SQL,
   EMPLOYEE_SCHEMA_STEPS,
   EMPLOYEE_SCHEMA_VERSION,
   EMPLOYEE_TABLES,
@@ -16,17 +18,33 @@ import {
 import { openDb, openService } from "../support/db";
 
 describe("schema", () => {
-  test("one step, idempotent, versioned in employee_schema", () => {
+  test("two steps, idempotent, versioned in employee_schema", () => {
     const db = new DatabaseSync(":memory:");
     migrateDataTables(db);
     migratePartySchema(db);
     expect(employeeSchemaVersion(db)).toBe(0);
-    expect(migrateEmployeeSchema(db)).toEqual({ from: 0, to: 1 });
+    expect(migrateEmployeeSchema(db)).toEqual({ from: 0, to: 2 });
     expect(
       migrateEmployeeSchema(db, { transaction: (work) => work() })
-    ).toEqual({ from: 1, to: 1 });
+    ).toEqual({ from: 2, to: 2 });
     expect(employeeSchemaVersion(db)).toBe(EMPLOYEE_SCHEMA_VERSION);
-    expect(EMPLOYEE_SCHEMA_STEPS.length).toBe(1);
+    expect(EMPLOYEE_SCHEMA_STEPS).toEqual([
+      EMPLOYEE_SCHEMA_SQL,
+      EMPLOYEE_LEDGER_SQL,
+    ]);
+  });
+
+  test("a file at version 1 takes the ledger's step alone", () => {
+    const db = new DatabaseSync(":memory:");
+    migrateDataTables(db);
+    migratePartySchema(db);
+    migrateModule(db, { name: "employee", steps: [EMPLOYEE_SCHEMA_SQL] });
+    expect(employeeSchemaVersion(db)).toBe(1);
+    expect(migrateEmployeeSchema(db)).toEqual({ from: 1, to: 2 });
+    expect(() =>
+      db.exec(`INSERT INTO employee_ledger_entry (id, created_at, updated_at, staff_id, kind, date, month, amount)
+               VALUES ('0193a3c4-7e21-7a3b-9c4d-000000000001', 'x', 'x', 's', 'bonus', '2026-11-01', '2026-11', 1)`)
+    ).toThrow(/CHECK/);
   });
 
   test("the declared tables match the made ones, column for column", () => {
@@ -43,6 +61,8 @@ describe("schema", () => {
     }
     expect(Object.keys(EMPLOYEE_TABLES).sort()).toEqual([
       "department",
+      "ledgerEntry",
+      "salary",
       "schema",
       "skill",
       "staff",

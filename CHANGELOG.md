@@ -6,6 +6,25 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-15
+
+### Added
+
+- The staff ledger (tek hesap), `ledger.*`: a monthly net salary from a month on
+  (`setSalary`, `salaries`, `removeSalary`; accrued month by month between the days of joining
+  and leaving, not stored), entries of five kinds (`commission`, `own_expense`,
+  `business_expense`, `advance`, `salary_payment`: `record`, `get`, `update`, `remove`,
+  `entries`) and the account (`balance`, `months`, `summary`): entitlement, paid and what is left
+  (kalan alacak), with the business's staff costs beside it. An entry keeps the engine's source
+  (one live entry per source, else `ledgerSourceTaken`) and its cash movement's id.
+- Schema step 2: `employee_salary` and `employee_ledger_entry` (in `EMPLOYEE_TABLES` and
+  `EMPLOYEE_MODULE`); `EMPLOYEE_LEDGER_SQL`.
+- `LEDGER_KINDS`, `LEDGER_EFFECTS`, `validateSalaryInput`, `validateLedgerEntryInput`,
+  `isMonth`, `monthOf`, `shiftMonth`, `salaryIn`, `accruedSalaries`, `ledgerEffect`; the refusals
+  `salaryNotFound`, `salaryExists`, `ledgerEntryNotFound`, `ledgerSourceTaken`; the events
+  `employee.salary.saved`, `employee.salary.removed`, `employee.ledger.saved` and
+  `employee.ledger.removed`; `EMPLOYEE_RECORD_TYPES.salary` and `.ledgerEntry`.
+
 ## [1.2.0] - 2026-12-15
 
 ### Changed

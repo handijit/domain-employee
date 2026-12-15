@@ -9,6 +9,7 @@ import type {
 import { createContext } from "./context";
 import type { EmployeeServiceOptions } from "./context";
 import { createDepartments } from "./departments";
+import { createLedger } from "./ledger";
 import { createQualifications } from "./qualifications";
 import { createSkills } from "./skills";
 import { createStaff } from "./staff";
@@ -16,7 +17,8 @@ import { createTeams } from "./teams";
 
 /**
  * The staff business layer over the host's data context, where the database is (the data
- * process): staff cards, the organisation tree and its teams, and skills and qualifications.
+ * process): staff cards, the organisation tree and its teams, skills and qualifications, and
+ * each staff member's ledger.
  * Every write runs in the context's transaction.
  */
 type EmployeeService = EmployeeApi;
@@ -51,6 +53,7 @@ const createEmployeeService = (
     teams: only("teams", createTeams(context, departments, staff)),
     skills: only("skills", skills),
     qualifications: only("qualifications", qualifications),
+    ledger: only("ledger", createLedger(context)),
   };
 };
 

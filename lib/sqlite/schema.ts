@@ -17,7 +17,8 @@ const BOOLEAN = (column: string, fallback: 0 | 1): string =>
   `${column} INTEGER NOT NULL DEFAULT ${String(fallback)} CHECK (${column} IN (0, 1))`;
 
 /**
- * The module's tables (declared in `EMPLOYEE_TABLES`), in one step: the first version.
+ * The module's first tables (declared in `EMPLOYEE_TABLES`): step 1, never changed; the
+ * ledger's tables are step 2 (`EMPLOYEE_LEDGER_SQL`).
  *
  * - Every table is a main table with the common columns: a UUIDv7 `id`, `version`, ISO 8601
  *   `created_at` and `updated_at`, and `deleted_at`. Codes are unique among live rows through
@@ -125,9 +126,55 @@ CREATE INDEX employee_team_member_staff_idx ON employee_team_member (staff_id)
   WHERE deleted_at IS NULL;
 `;
 
+/**
+ * Step 2: a staff member's ledger (tek hesap).
+ *
+ * - `employee_salary`: the monthly net salary from a month (`valid_from`, `YYYY-MM`) on, in
+ *   kuruş. One live salary per staff member and month is the service's rule, not a unique
+ *   index (two computers may each set one before they sync); of two, the later made counts.
+ * - `employee_ledger_entry`: a commission, an own or a business expense, an advance or a salary
+ *   payment, in kuruş (more than 0), on a day and counted in a month. `source_type` and
+ *   `source_id` name the engine's record that posted it (both or neither; one live entry per
+ *   source is the service's rule), `cash_movement_id` the cash movement the engine posted.
+ */
+const EMPLOYEE_LEDGER_SQL = `
+CREATE TABLE employee_salary (
+  ${COMMON_COLUMNS_SQL},
+  staff_id TEXT NOT NULL REFERENCES employee_staff (id),
+  valid_from TEXT NOT NULL CHECK (length(valid_from) = 7),
+  amount INTEGER NOT NULL CHECK (amount >= 0),
+  note TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX employee_salary_staff_idx ON employee_salary (staff_id, valid_from)
+  WHERE deleted_at IS NULL;
+
+CREATE TABLE employee_ledger_entry (
+  ${COMMON_COLUMNS_SQL},
+  staff_id TEXT NOT NULL REFERENCES employee_staff (id),
+  kind TEXT NOT NULL
+    CHECK (kind IN ('commission', 'own_expense', 'business_expense', 'advance', 'salary_payment')),
+  date TEXT NOT NULL CHECK (length(date) = 10),
+  month TEXT NOT NULL CHECK (length(month) = 7),
+  amount INTEGER NOT NULL CHECK (amount > 0),
+  description TEXT NOT NULL DEFAULT '',
+  source_type TEXT,
+  source_id TEXT,
+  cash_movement_id TEXT,
+  ${SEARCH_COLUMN_SQL},
+  CHECK ((source_type IS NULL) = (source_id IS NULL))
+);
+CREATE INDEX employee_ledger_entry_staff_idx ON employee_ledger_entry (staff_id, month)
+  WHERE deleted_at IS NULL;
+CREATE INDEX employee_ledger_entry_date_idx ON employee_ledger_entry (date, created_at)
+  WHERE deleted_at IS NULL;
+CREATE INDEX employee_ledger_entry_source_idx ON employee_ledger_entry (source_type, source_id)
+  WHERE deleted_at IS NULL AND source_type IS NOT NULL;
+`;
+
 /** The steps, in order: step `n` takes the tables from version `n - 1` to `n`. */
 const EMPLOYEE_SCHEMA_STEPS: readonly ModuleStep[] = Object.freeze([
   EMPLOYEE_SCHEMA_SQL,
+  EMPLOYEE_LEDGER_SQL,
 ]);
 
 /** The version this package's service expects. */
@@ -175,6 +222,7 @@ const employeeSchemaVersion = (db: SqlConnection): number =>
   moduleSchemaVersion(db, "employee");
 
 export {
+  EMPLOYEE_LEDGER_SQL,
   EMPLOYEE_MODULE,
   EMPLOYEE_SCHEMA_SQL,
   EMPLOYEE_SCHEMA_STEPS,

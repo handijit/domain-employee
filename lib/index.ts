@@ -15,6 +15,8 @@ export {
   DEFAULT_PAGE,
   EMPLOYEE_RECORD_TYPES,
   EMPLOYMENT_TYPES,
+  LEDGER_EFFECTS,
+  LEDGER_KINDS,
   LIMITS,
   SKILL_KINDS,
   SKILL_LEVELS,
@@ -37,24 +39,34 @@ export type {
   FieldErrors,
 } from "./shared/errors";
 export {
+  accruedSalaries,
   addMonths,
   holdsSkill,
+  isMonth,
   isPlannable,
+  ledgerEffect,
+  monthOf,
+  salaryIn,
+  shiftMonth,
   staffLabel,
   validityOf,
 } from "./shared/rules";
-export type { ValidityInput } from "./shared/rules";
+export type { Employment, SalaryStep, ValidityInput } from "./shared/rules";
 export { EMPLOYEE_TEXTS } from "./shared/texts";
 export type { EmployeeTextOverrides, EmployeeTexts } from "./shared/texts";
 export {
   skillCodeOf,
   validateDepartmentInput,
+  validateLedgerEntryInput,
+  validateSalaryInput,
   validateSkillInput,
   validateStaffInput,
   validateTeamMemberInput,
 } from "./shared/validation";
 export type {
   CheckedDepartment,
+  CheckedLedgerEntry,
+  CheckedSalary,
   CheckedSkill,
   CheckedStaff,
   CheckedStaffSkill,
@@ -64,6 +76,7 @@ export type {
   EmployeeApi,
   EmployeeClient,
   EmployeeMethod,
+  LedgerApi,
   QualificationApi,
   SkillApi,
   StaffApi,
@@ -71,6 +84,8 @@ export type {
 } from "./types/api";
 export type {
   DepartmentId,
+  LedgerEntryId,
+  SalaryId,
   SkillId,
   StaffId,
   StaffSkillId,
@@ -83,7 +98,21 @@ export type {
   DepartmentNode,
   EmployeeEvent,
   EmploymentType,
+  LedgerBalanceQuery,
+  LedgerEntry,
+  LedgerEntryChange,
+  LedgerEntryInput,
+  LedgerEntryList,
+  LedgerEntryQuery,
+  LedgerKind,
+  LedgerMonth,
+  LedgerMonthsQuery,
+  LedgerSummaryQuery,
+  LedgerSummaryRow,
+  LedgerTotals,
   RecordMeta,
+  Salary,
+  SalaryInput,
   Skill,
   SkillFields,
   SkillInput,

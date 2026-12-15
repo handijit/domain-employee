@@ -34,6 +34,12 @@ const EMPLOYEE_TEXTS = {
     teamNotTeam: "{name} bir ekip değil; kişiler yalnız ekiplere eklenir.",
     teamMemberExists: "{name} bu ekipte zaten var.",
     teamMemberNotFound: "Ekip üyeliği bulunamadı; silinmiş olabilir.",
+    salaryNotFound: "Maaş kaydı bulunamadı; silinmiş olabilir.",
+    salaryExists:
+      "{name} için {month} ayından geçerli bir maaş zaten var; onu açıp değiştirin.",
+    ledgerEntryNotFound: "Hesap hareketi bulunamadı; silinmiş olabilir.",
+    ledgerSourceTaken:
+      "Bu kayıt {name} hesabına zaten işlenmiş; aynı kayıt iki kez işlenmez.",
   },
   /** The sentences under a form's fields. */
   fields: {
@@ -56,6 +62,10 @@ const EMPLOYEE_TEXTS = {
     tooManySkills: "En çok {max} uzmanlık seçilebilir.",
     documentUnknown: "Bağlanan belge bulunamadı; silinmiş olabilir.",
     departmentUnknown: "Birim bulunamadı; silinmiş olabilir.",
+    invalidMonth: "Geçerli bir ay girin (AA.YYYY).",
+    invalidAmount: "Tutar sıfırdan büyük olmalı (en çok 1 milyar TL).",
+    invalidSalary: "Maaş sıfır ya da daha büyük olmalı (en çok 1 milyar TL).",
+    sourceIncomplete: "Kaynak türü ve kaynak numarası birlikte girilir.",
   },
   /** The kinds a list shows. */
   labels: {
@@ -76,6 +86,22 @@ const EMPLOYEE_TEXTS = {
       missing_document: "Belge yok",
       document_removed: "Belge silinmiş",
       not_started: "Henüz başlamadı",
+    },
+    ledgerKind: {
+      commission: "Usta primi",
+      own_expense: "Personelin yaptığı masraf",
+      business_expense: "Personel gideri",
+      advance: "Avans / ara ödeme",
+      salary_payment: "Maaş ödemesi",
+    },
+    ledgerTotals: {
+      salary: "Maaş",
+      commission: "Usta primi",
+      ownExpenses: "Personelin masrafları",
+      entitlement: "Hak ediş",
+      paid: "Ödenen",
+      remaining: "Kalan alacak",
+      businessExpenses: "Personel giderleri",
     },
   },
   /** Why a unit's kind cannot change (`departmentKindLocked`). */

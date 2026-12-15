@@ -12,5 +12,15 @@ type DepartmentId = Id<"employee.department">;
 type SkillId = Id<"employee.skill">;
 type StaffSkillId = Id<"employee.staff_skill">;
 type TeamMemberId = Id<"employee.team_member">;
+type SalaryId = Id<"employee.salary">;
+type LedgerEntryId = Id<"employee.ledger_entry">;
 
-export type { DepartmentId, SkillId, StaffId, StaffSkillId, TeamMemberId };
+export type {
+  DepartmentId,
+  LedgerEntryId,
+  SalaryId,
+  SkillId,
+  StaffId,
+  StaffSkillId,
+  TeamMemberId,
+};

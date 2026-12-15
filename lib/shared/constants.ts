@@ -10,6 +10,8 @@ const EMPLOYEE_RECORD_TYPES = {
   staff: "employee.staff",
   department: "employee.department",
   skill: "employee.skill",
+  salary: "employee.salary",
+  ledgerEntry: "employee.ledger_entry",
 } as const;
 
 /**
@@ -55,6 +57,33 @@ const VALIDITY_STATUSES = [
   "not_started",
 ] as const;
 
+/**
+ * An entry of a staff member's ledger (tek hesap): `commission` the usta primi the engine posts
+ * for a month, `own_expense` a job expense the person paid out of pocket (owed back),
+ * `business_expense` spending of the business for the person (meals, travel, SGK premium: a
+ * staff cost that does not change what the person is owed), `advance` an advance or a partial
+ * payment, and `salary_payment` a salary payment.
+ */
+const LEDGER_KINDS = [
+  "commission",
+  "own_expense",
+  "business_expense",
+  "advance",
+  "salary_payment",
+] as const;
+
+/**
+ * How an entry of each kind moves what the person is owed: `1` adds its amount (entitlement),
+ * `-1` takes it off (paid), `0` leaves it (a staff cost only).
+ */
+const LEDGER_EFFECTS = Object.freeze({
+  commission: 1,
+  own_expense: 1,
+  business_expense: 0,
+  advance: -1,
+  salary_payment: -1,
+} as const);
+
 /** A level of a staff member's skill: 1 (beginner) to 5 (master). */
 const SKILL_LEVELS = { min: 1, max: 5 } as const;
 
@@ -76,6 +105,14 @@ const LIMITS = {
   validityMonths: 600,
   /** The longest window `qualifications.validity` looks ahead, in days. */
   withinDays: 366,
+  /** A ledger entry's description. */
+  description: 500,
+  /** A ledger entry's source type and source id (the engine's record that posted it). */
+  source: 120,
+  /** The largest amount of a salary or a ledger entry, in kuruş (one billion lira). */
+  amount: 100_000_000_000,
+  /** The most months `ledger.months` answers at once (twenty years). */
+  months: 240,
 } as const;
 
 /** A skill's code: lower-case ASCII, digits, `_` and `-` (`mechanical`, `src-2`). */
@@ -84,12 +121,20 @@ const SKILL_CODE_PATTERN = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 /** A colour of a staff member on a board: `#rrggbb`. */
 const COLOR_PATTERN = /^#[0-9a-f]{6}$/;
 
+/**
+ * A month `YYYY-MM` (a salary's start, the month a ledger entry counts in), years 1900 to 2999.
+ */
+const MONTH_PATTERN = /^(19|2[0-9])[0-9]{2}-(0[1-9]|1[0-2])$/;
+
 export {
   COLOR_PATTERN,
   DEFAULT_PAGE,
   EMPLOYEE_RECORD_TYPES,
   EMPLOYMENT_TYPES,
+  LEDGER_EFFECTS,
+  LEDGER_KINDS,
   LIMITS,
+  MONTH_PATTERN,
   SKILL_CODE_PATTERN,
   SKILL_KINDS,
   SKILL_LEVELS,

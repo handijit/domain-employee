@@ -29,6 +29,12 @@ const EMPLOYEE_API_METHODS: readonly EmployeeMethod[] = Object.freeze([
   "skills.list",
   "qualifications.validity",
   "qualifications.holds",
+  "ledger.salaries",
+  "ledger.get",
+  "ledger.entries",
+  "ledger.balance",
+  "ledger.months",
+  "ledger.summary",
   "staff.save",
   "staff.linkUser",
   "staff.refreshName",
@@ -42,6 +48,11 @@ const EMPLOYEE_API_METHODS: readonly EmployeeMethod[] = Object.freeze([
   "skills.save",
   "skills.ensure",
   "skills.remove",
+  "ledger.setSalary",
+  "ledger.removeSalary",
+  "ledger.record",
+  "ledger.update",
+  "ledger.remove",
 ] as const);
 
 /** The methods that write. */

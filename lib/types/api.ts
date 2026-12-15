@@ -2,6 +2,19 @@ import type {
   Department,
   DepartmentInput,
   DepartmentNode,
+  LedgerBalanceQuery,
+  LedgerEntry,
+  LedgerEntryChange,
+  LedgerEntryInput,
+  LedgerEntryList,
+  LedgerEntryQuery,
+  LedgerMonth,
+  LedgerMonthsQuery,
+  LedgerSummaryQuery,
+  LedgerSummaryRow,
+  LedgerTotals,
+  Salary,
+  SalaryInput,
   Skill,
   SkillInput,
   SkillSeed,
@@ -93,6 +106,38 @@ type QualificationApi = {
 };
 
 /**
+ * A staff member's ledger (tek hesap): the monthly net salary, the commission the engine
+ * posts, the person's own job expenses, the business's spending for them, advances and salary
+ * payments; what the person is owed and what is left. Cash movements are the engine's: an entry
+ * only keeps the id of its own.
+ */
+type LedgerApi = {
+  /**
+   * Sets the monthly net salary from a month on (a live card). The salary already set from that
+   * month is replaced with its `version`; without it the call is refused (`salaryExists`).
+   */
+  setSalary: (input: SalaryInput) => Salary;
+  /** A staff member's live salaries, newest start first. */
+  salaries: (staffId: string) => Salary[];
+  removeSalary: (id: string, version: number) => void;
+  /** Records an entry for a live card; a source already posted is refused (`ledgerSourceTaken`). */
+  record: (input: LedgerEntryInput) => LedgerEntry;
+  /** The live entry, or null. */
+  get: (id: string) => LedgerEntry | null;
+  update: (input: LedgerEntryChange) => LedgerEntry;
+  /** Moves an entry to the bin. */
+  remove: (id: string, version: number) => void;
+  /** A page of the history, newest first (by date, then by when it was recorded). */
+  entries: (query?: LedgerEntryQuery) => LedgerEntryList;
+  /** A staff member's account from the start up to a month. */
+  balance: (query: LedgerBalanceQuery) => LedgerTotals;
+  /** A staff member's account month by month, with what is left at each month's end. */
+  months: (query: LedgerMonthsQuery) => LedgerMonth[];
+  /** Every staff card's account up to a month, in Turkish alphabetical order of names. */
+  summary: (query?: LedgerSummaryQuery) => LedgerSummaryRow[];
+};
+
+/**
  * The staff business layer over the host's data context (`createEmployeeService`), where the
  * database is (the data process). Every write runs in the context's transaction.
  */
@@ -102,6 +147,7 @@ type EmployeeApi = {
   teams: TeamApi;
   skills: SkillApi;
   qualifications: QualificationApi;
+  ledger: LedgerApi;
 };
 
 /** A method of the service, as the bridge names it: `staff.save`. */
@@ -125,6 +171,7 @@ export type {
   EmployeeApi,
   EmployeeClient,
   EmployeeMethod,
+  LedgerApi,
   QualificationApi,
   SkillApi,
   StaffApi,

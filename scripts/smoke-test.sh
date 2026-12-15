@@ -2,7 +2,8 @@
 # The gate measures the source; this measures the tarball a consumer installs. It packs the built
 # package, installs the tarball into an empty project with its peers, loads every entry by its
 # published name as an ES module and as CommonJS, and runs real work through each: the pure
-# rules, a migrated file with a contact, a card with a qualification and a refusal. Run it after
+# rules, a migrated file with a contact, a card with a qualification, a refusal and a ledger
+# balance. Run it after
 # `npm run build`. Network access is needed for the peers.
 set -e
 
@@ -48,6 +49,10 @@ try {
   if (!isEmployeeError(error) || error.code !== "CONFLICT") throw error;
 }
 if (card.skills.length !== 1) throw new Error("ESM: the card lost its skill");
+employee.ledger.setSalary({ staffId: card.id, validFrom: "2026-10", amount: 3_000_000 });
+employee.ledger.record({ staffId: card.id, kind: "advance", date: "2026-11-05", amount: 500_000 });
+if (employee.ledger.balance({ staffId: card.id, month: "2026-11" }).remaining !== 5_500_000)
+  throw new Error("ESM: the ledger is broken");
 console.log("@handijitcom/domain-employee, /sqlite, /testing: ESM OK");
 JS
 
@@ -58,7 +63,7 @@ const { createMemoryUsers } = require("@handijitcom/domain-employee/testing");
 
 if (validateStaffInput({ contactId: "" }, EMPLOYEE_TEXTS).fields.contactId !== EMPLOYEE_TEXTS.fields.required)
   throw new Error("CJS: the pure entry is broken");
-if (EMPLOYEE_SCHEMA_VERSION !== 1 || EMPLOYEE_MODULE.after[0] !== "party" || typeof createMemoryUsers().add !== "function")
+if (EMPLOYEE_SCHEMA_VERSION !== 2 || EMPLOYEE_MODULE.after[0] !== "party" || typeof createMemoryUsers().add !== "function")
   throw new Error("CJS: the sqlite or testing entry is broken");
 console.log("@handijitcom/domain-employee, /sqlite, /testing: CJS OK");
 JS

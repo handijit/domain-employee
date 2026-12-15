@@ -10,7 +10,9 @@ TypeScript on `@handijitcom/data`'s contract layer: a **staff card** over a `dom
 contact with a personnel number, title, unit, status, employment type and the `access` user it
 signs in as; the **department and team tree** with team leads; the company's **skills and
 qualifications**, whose validity on a day follows their start, their length in months and the
-expiry of the `domain-attachment` document that proves them; and the **resolver** another
+expiry of the `domain-attachment` document that proves them; each staff member's **ledger**
+(tek hesap: monthly net salary, commission, expenses, advances and payments, what is owed and
+what is left); and the **resolver** another
 package (a scheduling resource, a work order line, a commission line) names a staff member with
 (`employee.staff`).
 
@@ -20,6 +22,7 @@ package (a scheduling resource, a work order line, a commission line) names a st
 - [Installation](#installation)
 - [Quick start](#quick-start)
 - [API reference](#api-reference)
+- [Staff ledger](#staff-ledger)
 - [Tables](#tables)
 - [Errors](#errors)
 - [Migrating from @handijit/domain-employee](#migrating-from-handijitdomain-employee)
@@ -93,11 +96,14 @@ try {
 ### Pure entry (`@handijitcom/domain-employee`)
 
 - Vocabularies and limits: `STAFF_STATUSES`, `EMPLOYMENT_TYPES`, `UNIT_KINDS`, `SKILL_KINDS`,
-  `VALIDITY_STATUSES`, `SKILL_LEVELS`, `LIMITS`, `DEFAULT_PAGE`, `EMPLOYEE_RECORD_TYPES`.
+  `VALIDITY_STATUSES`, `SKILL_LEVELS`, `LEDGER_KINDS`, `LEDGER_EFFECTS`, `LIMITS`,
+  `DEFAULT_PAGE`, `EMPLOYEE_RECORD_TYPES`.
 - Texts: `EMPLOYEE_TEXTS` (Turkish; a program lays its own words over them with `texts`).
 - Checks of every input, as field errors: `validateStaffInput`, `validateDepartmentInput`,
-  `validateSkillInput`, `validateTeamMemberInput`, `skillCodeOf`.
-- Rules: `validityOf`, `holdsSkill`, `addMonths`, `staffLabel`, `isPlannable`.
+  `validateSkillInput`, `validateTeamMemberInput`, `validateSalaryInput`,
+  `validateLedgerEntryInput`, `skillCodeOf`.
+- Rules: `validityOf`, `holdsSkill`, `addMonths`, `staffLabel`, `isPlannable`; the ledger's
+  `isMonth`, `monthOf`, `shiftMonth`, `salaryIn`, `accruedSalaries`, `ledgerEffect`.
 - Errors: `EmployeeError`, `isEmployeeError`, `employeeError`, `EMPLOYEE_REFUSAL_CODES`,
   `hasErrors`, `toFieldIssues`, `reviveEmployeeError`.
 - The bridge: `EMPLOYEE_API_METHODS`, `EMPLOYEE_WRITE_METHODS`, `createEmployeeClient`,
@@ -109,27 +115,85 @@ try {
 answers `staff` (`save`, `get`, `list`, `byContact`, `byUser`, `linkUser`, `refreshName`,
 `remove`, `restore`, `titles`, `resolve`), `departments` (`save`, `get`, `list`, `tree`,
 `remove`), `teams` (`add`, `setLead`, `remove`, `members`, `ofStaff`), `skills` (`save`, `get`,
-`list`, `ensure`, `remove`) and `qualifications` (`validity`, `holds`). Every write runs in the
-context's transaction; `onEvent` hears `employee.staff.saved`, `removed`, `restored` and
-`user_linked` inside it, and a throw there undoes the write.
+`list`, `ensure`, `remove`), `qualifications` (`validity`, `holds`) and `ledger` (below). Every
+write runs in the context's transaction; `onEvent` hears `employee.staff.saved`, `removed`,
+`restored` and `user_linked`, `employee.salary.saved` and `removed`, and
+`employee.ledger.saved` and `removed` inside it, and a throw there undoes the write.
 
 A card's skills are the whole set the form gives. A new skill, or one whose start moves (a
 renewal), ends after the skill's `validityMonths` unless an end is given. A change of the skills
 alone moves the card's `version`, so a second form that read the card before is refused.
 
 Also: `createStaffResolver(service.staff)`, `migrateEmployeeSchema`, `employeeSchemaVersion`,
-`EMPLOYEE_MODULE` (for `engine-kit`, after `party`), `EMPLOYEE_SCHEMA_SQL`,
-`EMPLOYEE_SCHEMA_STEPS`, `EMPLOYEE_SCHEMA_VERSION`, `EMPLOYEE_TABLES` and `seedSkillId` (the
+`EMPLOYEE_MODULE` (for `engine-kit`, after `party`), `EMPLOYEE_SCHEMA_SQL` (step 1),
+`EMPLOYEE_LEDGER_SQL` (step 2), `EMPLOYEE_SCHEMA_STEPS`, `EMPLOYEE_SCHEMA_VERSION`, `EMPLOYEE_TABLES` and `seedSkillId` (the
 fixed id `skills.ensure` gives a code, the same in every file).
 
 ### Testing (`@handijitcom/domain-employee/testing`)
 
 `createMemoryDocuments()` and `createMemoryUsers()`: in-memory documents and users ports.
 
+## Staff ledger
+
+Each staff member has one account (tek hesap) in kuruş. No payroll, SGK or gross-to-net is
+worked out; cash (Kasa) movements are the engine's, and an entry only keeps the id of its own
+(`cashMovementId`).
+
+- **Salary:** `ledger.setSalary({ staffId, validFrom: "YYYY-MM", amount, note?, version? })` sets
+  the monthly net salary from a month on. One live salary per staff member and month: the one
+  already set is replaced only with its `version` (without it: `salaryExists`).
+  `ledger.salaries(staffId)` lists them newest first; `ledger.removeSalary(id, version)`.
+- **Accrual (computed, not stored):** every month from the first salary's start up to the month
+  asked owes the salary in effect that month (the latest start on or before it), a whole month
+  each, none before the month of `hiredOn` or after the month of `leftOn`.
+- **Entries:** `ledger.record({ staffId, kind, date, month?, amount, description?, sourceType?,
+sourceId?, cashMovementId? })`; `month` (the month it counts in) defaults to the date's month.
+  A second live entry with the same `sourceType` and `sourceId` is refused (`ledgerSourceTaken`):
+  the engine posts an approved commission period to a person once. `ledger.update({ id, version,
+kind?, date?, month?, amount?, description?, cashMovementId? })` (the staff member and the source
+  stay; a month that followed the date follows a new date), `ledger.remove(id, version)` (to the
+  bin), `ledger.get(id)`, and `ledger.entries({ staffId?, kind?, from?, to?, search?, limit?,
+offset? })`, the history newest first (`{ rows, total }`).
+
+| Kind               | Turkish                   | What the person is owed |
+| ------------------ | ------------------------- | ----------------------- |
+| `commission`       | Usta primi                | + (entitlement)         |
+| `own_expense`      | Personelin yaptığı masraf | + (entitlement)         |
+| `business_expense` | Personel gideri           | none: a staff cost only |
+| `advance`          | Avans / ara ödeme         | − (paid)                |
+| `salary_payment`   | Maaş ödemesi              | − (paid)                |
+
+- `ledger.balance({ staffId, month? })`: from the start up to `month` (default this month):
+  `{ salary, commission, ownExpenses, entitlement, paid, remaining, businessExpenses }`, where
+  `entitlement = salary + commission + ownExpenses` and `remaining` (kalan alacak) =
+  `entitlement - paid`.
+- `ledger.months({ staffId, from, to })`: one row per month (at most 240) with that month's
+  amounts and `remaining`, what is left at the month's end.
+- `ledger.summary({ status?, search?, month? })`: one row per live card (default `active`), by
+  name: `{ staffId, name, monthlySalary, entitlement, paid, remaining, businessExpenses }`.
+
+```ts
+employee.ledger.setSalary({
+  staffId: card.id,
+  validFrom: "2026-10",
+  amount: 3_000_000,
+});
+employee.ledger.record({
+  staffId: card.id,
+  kind: "advance",
+  date: "2026-11-05",
+  amount: 500_000,
+});
+employee.ledger.balance({ staffId: card.id, month: "2026-11" }).remaining; // 5_500_000
+```
+
 ## Tables
 
 `employee_department`, `employee_skill`, `employee_staff`, `employee_staff_skill` and
-`employee_team_member`, all main tables with the common columns, in one schema step (version in
+`employee_team_member`, all main tables with the common columns, in schema step 1, and the
+ledger's `employee_salary` (`staff_id`, `valid_from` `YYYY-MM`, `amount` kuruş, `note`) and
+`employee_ledger_entry` (`staff_id`, `kind`, `date`, `month`, `amount` kuruş, `description`,
+`source_type`, `source_id`, `cash_movement_id`, `search`) in step 2 (version in
 `employee_schema`). Codes are unique among live rows through `code_key`; names are listed by
 `name_sort` (`sortKeyTr`). `employee_staff.contact_id` references `party_contact`.
 
@@ -137,12 +201,12 @@ fixed id `skills.ensure` gives a code, the same in every file).
 
 An `EmployeeError` carries an ORTAK §10 `code` and the refusal in `details.reason`:
 
-| Code        | Reasons                                                                                                       |
-| ----------- | ------------------------------------------------------------------------------------------------------------- |
-| `INVALID`   | `invalid` (with `fields`), `departmentCycle`, `departmentUnderTeam`, `teamNotTeam`                            |
-| `NOT_FOUND` | `staffNotFound`, `departmentNotFound`, `skillNotFound`, `teamMemberNotFound`, `contactUnknown`, `userUnknown` |
-| `CONFLICT`  | `contactHasStaff`, `staffCodeTaken`, `userTaken`, `departmentCodeTaken`, `skillCodeTaken`, `teamMemberExists` |
-| `BLOCKED`   | `departmentHasChildren`, `departmentHasStaff`, `departmentHasMembers`, `departmentKindLocked`, `skillInUse`   |
+| Code        | Reasons                                                                                                                                                |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `INVALID`   | `invalid` (with `fields`), `departmentCycle`, `departmentUnderTeam`, `teamNotTeam`                                                                     |
+| `NOT_FOUND` | `staffNotFound`, `departmentNotFound`, `skillNotFound`, `teamMemberNotFound`, `contactUnknown`, `userUnknown`, `salaryNotFound`, `ledgerEntryNotFound` |
+| `CONFLICT`  | `contactHasStaff`, `staffCodeTaken`, `userTaken`, `departmentCodeTaken`, `skillCodeTaken`, `teamMemberExists`, `salaryExists`, `ledgerSourceTaken`     |
+| `BLOCKED`   | `departmentHasChildren`, `departmentHasStaff`, `departmentHasMembers`, `departmentKindLocked`, `skillInUse`                                            |
 
 A stale `version` is `@handijitcom/data`'s `VERSION_CONFLICT`.
 
