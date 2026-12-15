@@ -15,9 +15,13 @@ export {
   DEFAULT_PAGE,
   EMPLOYEE_RECORD_TYPES,
   EMPLOYMENT_TYPES,
+  EXPENSE_TYPE_KINDS,
+  EXPENSE_TYPES,
   LEDGER_EFFECTS,
   LEDGER_KINDS,
   LIMITS,
+  PAYMENT_METHOD_KINDS,
+  PAYMENT_METHODS,
   SKILL_KINDS,
   SKILL_LEVELS,
   STAFF_STATUSES,
@@ -55,6 +59,7 @@ export type { Employment, SalaryStep, ValidityInput } from "./shared/rules";
 export { EMPLOYEE_TEXTS } from "./shared/texts";
 export type { EmployeeTextOverrides, EmployeeTexts } from "./shared/texts";
 export {
+  checkLedgerEntryShape,
   skillCodeOf,
   validateDepartmentInput,
   validateLedgerEntryInput,
@@ -70,6 +75,7 @@ export type {
   CheckedSkill,
   CheckedStaff,
   CheckedStaffSkill,
+  LedgerEntryShape,
 } from "./shared/validation";
 export type {
   DepartmentApi,
@@ -98,6 +104,7 @@ export type {
   DepartmentNode,
   EmployeeEvent,
   EmploymentType,
+  ExpenseType,
   LedgerBalanceQuery,
   LedgerEntry,
   LedgerEntryChange,
@@ -110,6 +117,7 @@ export type {
   LedgerSummaryQuery,
   LedgerSummaryRow,
   LedgerTotals,
+  PaymentMethod,
   RecordMeta,
   Salary,
   SalaryInput,

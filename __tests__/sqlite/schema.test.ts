@@ -1,11 +1,20 @@
 import { DatabaseSync } from "node:sqlite";
 
-import { migrateDataTables, migrateModule } from "@handijitcom/data/sqlite";
-import { migratePartySchema } from "@handijitcom/domain-party/sqlite";
+import {
+  createDataContext,
+  migrateDataTables,
+  migrateModule,
+} from "@handijitcom/data/sqlite";
+import {
+  createPartyStore,
+  migratePartySchema,
+} from "@handijitcom/domain-party/sqlite";
 import { describe, expect, test } from "vitest";
 
 import {
+  createEmployeeService,
   createStaffResolver,
+  EMPLOYEE_LEDGER_ADJUSTMENT_SQL,
   EMPLOYEE_LEDGER_SQL,
   EMPLOYEE_MODULE,
   EMPLOYEE_SCHEMA_SQL,
@@ -18,33 +27,119 @@ import {
 import { openDb, openService } from "../support/db";
 
 describe("schema", () => {
-  test("two steps, idempotent, versioned in employee_schema", () => {
+  test("three steps, idempotent, versioned in employee_schema", () => {
     const db = new DatabaseSync(":memory:");
     migrateDataTables(db);
     migratePartySchema(db);
     expect(employeeSchemaVersion(db)).toBe(0);
-    expect(migrateEmployeeSchema(db)).toEqual({ from: 0, to: 2 });
+    expect(migrateEmployeeSchema(db)).toEqual({ from: 0, to: 3 });
     expect(
       migrateEmployeeSchema(db, { transaction: (work) => work() })
-    ).toEqual({ from: 2, to: 2 });
+    ).toEqual({ from: 3, to: 3 });
     expect(employeeSchemaVersion(db)).toBe(EMPLOYEE_SCHEMA_VERSION);
     expect(EMPLOYEE_SCHEMA_STEPS).toEqual([
       EMPLOYEE_SCHEMA_SQL,
       EMPLOYEE_LEDGER_SQL,
+      EMPLOYEE_LEDGER_ADJUSTMENT_SQL,
     ]);
   });
 
-  test("a file at version 1 takes the ledger's step alone", () => {
+  test("a file at version 1 takes the ledger's steps", () => {
     const db = new DatabaseSync(":memory:");
     migrateDataTables(db);
     migratePartySchema(db);
     migrateModule(db, { name: "employee", steps: [EMPLOYEE_SCHEMA_SQL] });
     expect(employeeSchemaVersion(db)).toBe(1);
-    expect(migrateEmployeeSchema(db)).toEqual({ from: 1, to: 2 });
+    expect(migrateEmployeeSchema(db)).toEqual({ from: 1, to: 3 });
     expect(() =>
       db.exec(`INSERT INTO employee_ledger_entry (id, created_at, updated_at, staff_id, kind, date, month, amount)
                VALUES ('0193a3c4-7e21-7a3b-9c4d-000000000001', 'x', 'x', 's', 'bonus', '2026-11-01', '2026-11', 1)`)
     ).toThrow(/CHECK/);
+  });
+
+  test("step 3 copies the ledger's rows and checks the adjustment's rules", () => {
+    const db = new DatabaseSync(":memory:");
+    db.exec("PRAGMA foreign_keys = ON");
+    migrateDataTables(db);
+    migratePartySchema(db);
+    migrateModule(db, {
+      name: "employee",
+      steps: [EMPLOYEE_SCHEMA_SQL, EMPLOYEE_LEDGER_SQL],
+    });
+    const data = createDataContext(db);
+    const party = createPartyStore(data);
+    const staff = createEmployeeService(data, {
+      contacts: party.contacts,
+    }).staff.save({
+      contactId: party.contacts.save({
+        kind: "employee",
+        name: "Ali",
+        openAccount: false,
+      }).id,
+    });
+    db.prepare(
+      `INSERT INTO employee_ledger_entry
+               (id, version, created_at, updated_at, deleted_at, staff_id, kind, date, month, amount,
+                description, source_type, source_id, cash_movement_id, search)
+             VALUES ('0193a3c4-7e21-7a3b-9c4d-000000000001', 3, 'c', 'u', 'd', ?, 'advance',
+                     '2026-11-05', '2026-11', 500, 'Avans', 'src', 'p1', 'cm', 'avans')`
+    ).run(staff.id);
+    expect(migrateEmployeeSchema(db)).toEqual({ from: 2, to: 3 });
+    expect(db.prepare("SELECT * FROM employee_ledger_entry").all()).toEqual([
+      {
+        id: "0193a3c4-7e21-7a3b-9c4d-000000000001",
+        version: 3,
+        created_at: "c",
+        updated_at: "u",
+        deleted_at: "d",
+        staff_id: staff.id,
+        kind: "advance",
+        date: "2026-11-05",
+        month: "2026-11",
+        amount: 500,
+        description: "Avans",
+        expense_type: "",
+        payment_method: null,
+        source_type: "src",
+        source_id: "p1",
+        cash_movement_id: "cm",
+        search: "avans",
+      },
+    ]);
+    const indexes = (
+      db.prepare("PRAGMA index_list(employee_ledger_entry)").all() as {
+        name: string;
+      }[]
+    )
+      .map((index) => index.name)
+      .sort();
+    expect(indexes).toEqual([
+      "employee_ledger_entry_date_idx",
+      "employee_ledger_entry_source_idx",
+      "employee_ledger_entry_staff_idx",
+      "sqlite_autoindex_employee_ledger_entry_1",
+    ]);
+    db.exec("PRAGMA foreign_keys = OFF");
+    const insert = (values: string) => () =>
+      db.exec(`INSERT INTO employee_ledger_entry
+                 (id, created_at, updated_at, staff_id, kind, date, month, amount, description,
+                  expense_type, payment_method)
+               VALUES ('0193a3c4-7e21-7a3b-9c4d-00000000000${values}`);
+    expect(
+      insert(
+        "2', 'x', 'x', 's', 'adjustment', '2026-11-01', '2026-11', -5, 'Devir', '', NULL)"
+      )
+    ).not.toThrow();
+    for (const bad of [
+      "3', 'x', 'x', 's', 'adjustment', '2026-11-01', '2026-11', 0, 'Sıfır', '', NULL)",
+      "4', 'x', 'x', 's', 'advance', '2026-11-01', '2026-11', -5, '', '', 'cash')",
+      "5', 'x', 'x', 's', 'adjustment', '2026-11-01', '2026-11', 5, '', '', NULL)",
+      "6', 'x', 'x', 's', 'advance', '2026-11-01', '2026-11', 5, '', 'meal', 'cash')",
+      "7', 'x', 'x', 's', 'own_expense', '2026-11-01', '2026-11', 5, '', 'job', 'cash')",
+      "8', 'x', 'x', 's', 'own_expense', '2026-11-01', '2026-11', 5, '', 'fuel', NULL)",
+      "9', 'x', 'x', 's', 'advance', '2026-11-01', '2026-11', 5, '', '', 'card')",
+    ])
+      expect(insert(bad), bad).toThrow(/CHECK/);
   });
 
   test("the declared tables match the made ones, column for column", () => {

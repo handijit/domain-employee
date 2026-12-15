@@ -171,10 +171,63 @@ CREATE INDEX employee_ledger_entry_source_idx ON employee_ledger_entry (source_t
   WHERE deleted_at IS NULL AND source_type IS NOT NULL;
 `;
 
+const LEDGER_ENTRY_INDEXES = `
+CREATE INDEX employee_ledger_entry_staff_idx ON employee_ledger_entry (staff_id, month)
+  WHERE deleted_at IS NULL;
+CREATE INDEX employee_ledger_entry_date_idx ON employee_ledger_entry (date, created_at)
+  WHERE deleted_at IS NULL;
+CREATE INDEX employee_ledger_entry_source_idx ON employee_ledger_entry (source_type, source_id)
+  WHERE deleted_at IS NULL AND source_type IS NOT NULL;
+`;
+
+/**
+ * Step 3: `employee_ledger_entry` rebuilt (SQLite cannot change a CHECK in place) with its rows
+ * copied as they are.
+ *
+ * - The `adjustment` kind: a manual signed correction. `amount` is never 0 and is above 0 for
+ *   every other kind; an adjustment's description is not empty.
+ * - `expense_type` (`meal`, `travel`, `social_security`, `job`, `other`; `''` for none): only
+ *   an own or a business expense has one. `payment_method` (`cash`, `transfer`, or NULL): only
+ *   an advance, a salary payment or a business expense has one. That those kinds must name
+ *   them is the service's rule: the rows copied from step 2 have none.
+ */
+const EMPLOYEE_LEDGER_ADJUSTMENT_SQL = `
+CREATE TABLE employee_ledger_entry_next (
+  ${COMMON_COLUMNS_SQL},
+  staff_id TEXT NOT NULL REFERENCES employee_staff (id),
+  kind TEXT NOT NULL CHECK (kind IN
+    ('commission', 'own_expense', 'business_expense', 'advance', 'salary_payment', 'adjustment')),
+  date TEXT NOT NULL CHECK (length(date) = 10),
+  month TEXT NOT NULL CHECK (length(month) = 7),
+  amount INTEGER NOT NULL CHECK (amount <> 0 AND (amount > 0 OR kind = 'adjustment')),
+  description TEXT NOT NULL DEFAULT '',
+  expense_type TEXT NOT NULL DEFAULT ''
+    CHECK (expense_type IN ('', 'meal', 'travel', 'social_security', 'job', 'other')),
+  payment_method TEXT CHECK (payment_method IN ('cash', 'transfer')),
+  source_type TEXT,
+  source_id TEXT,
+  cash_movement_id TEXT,
+  ${SEARCH_COLUMN_SQL},
+  CHECK ((source_type IS NULL) = (source_id IS NULL)),
+  CHECK (kind <> 'adjustment' OR description <> ''),
+  CHECK (expense_type = '' OR kind IN ('own_expense', 'business_expense')),
+  CHECK (payment_method IS NULL OR kind IN ('advance', 'salary_payment', 'business_expense'))
+);
+INSERT INTO employee_ledger_entry_next
+  (id, version, created_at, updated_at, deleted_at, staff_id, kind, date, month, amount,
+   description, source_type, source_id, cash_movement_id, search)
+SELECT id, version, created_at, updated_at, deleted_at, staff_id, kind, date, month, amount,
+       description, source_type, source_id, cash_movement_id, search
+  FROM employee_ledger_entry;
+DROP TABLE employee_ledger_entry;
+ALTER TABLE employee_ledger_entry_next RENAME TO employee_ledger_entry;
+${LEDGER_ENTRY_INDEXES}`;
+
 /** The steps, in order: step `n` takes the tables from version `n - 1` to `n`. */
 const EMPLOYEE_SCHEMA_STEPS: readonly ModuleStep[] = Object.freeze([
   EMPLOYEE_SCHEMA_SQL,
   EMPLOYEE_LEDGER_SQL,
+  EMPLOYEE_LEDGER_ADJUSTMENT_SQL,
 ]);
 
 /** The version this package's service expects. */
@@ -222,6 +275,7 @@ const employeeSchemaVersion = (db: SqlConnection): number =>
   moduleSchemaVersion(db, "employee");
 
 export {
+  EMPLOYEE_LEDGER_ADJUSTMENT_SQL,
   EMPLOYEE_LEDGER_SQL,
   EMPLOYEE_MODULE,
   EMPLOYEE_SCHEMA_SQL,

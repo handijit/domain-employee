@@ -8,6 +8,7 @@ export type {
   EmployeeUserPort,
 } from "./sqlite/context";
 export {
+  EMPLOYEE_LEDGER_ADJUSTMENT_SQL,
   EMPLOYEE_LEDGER_SQL,
   EMPLOYEE_MODULE,
   EMPLOYEE_SCHEMA_SQL,

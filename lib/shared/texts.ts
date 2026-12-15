@@ -66,6 +66,10 @@ const EMPLOYEE_TEXTS = {
     invalidAmount: "Tutar sıfırdan büyük olmalı (en çok 1 milyar TL).",
     invalidSalary: "Maaş sıfır ya da daha büyük olmalı (en çok 1 milyar TL).",
     sourceIncomplete: "Kaynak türü ve kaynak numarası birlikte girilir.",
+    invalidAdjustment: "Düzeltme tutarı sıfır olamaz (en çok 1 milyar TL).",
+    adjustmentNeedsDescription: "Düzeltmenin açıklamasını girin.",
+    expenseTypeRequired: "Masraf türünü seçin.",
+    paymentMethodRequired: "Ödeme şeklini seçin (Nakit ya da Havale).",
   },
   /** The kinds a list shows. */
   labels: {
@@ -93,11 +97,21 @@ const EMPLOYEE_TEXTS = {
       business_expense: "Personel gideri",
       advance: "Avans / ara ödeme",
       salary_payment: "Maaş ödemesi",
+      adjustment: "Düzeltme",
     },
+    expenseType: {
+      meal: "Yemek",
+      travel: "Yol",
+      social_security: "SGK primi",
+      job: "İş masrafı",
+      other: "Diğer",
+    },
+    paymentMethod: { cash: "Nakit", transfer: "Havale" },
     ledgerTotals: {
       salary: "Maaş",
       commission: "Usta primi",
       ownExpenses: "Personelin masrafları",
+      adjustments: "Düzeltmeler",
       entitlement: "Hak ediş",
       paid: "Ödenen",
       remaining: "Kalan alacak",

@@ -62,7 +62,8 @@ const VALIDITY_STATUSES = [
  * for a month, `own_expense` a job expense the person paid out of pocket (owed back),
  * `business_expense` spending of the business for the person (meals, travel, SGK premium: a
  * staff cost that does not change what the person is owed), `advance` an advance or a partial
- * payment, and `salary_payment` a salary payment.
+ * payment, `salary_payment` a salary payment, and `adjustment` a manual signed correction (a
+ * prorated month, an opening balance) with its reason.
  */
 const LEDGER_KINDS = [
   "commission",
@@ -70,11 +71,38 @@ const LEDGER_KINDS = [
   "business_expense",
   "advance",
   "salary_payment",
+  "adjustment",
 ] as const;
 
+/** What an expense was for: meals, travel, the SGK premium, the job itself, or something else. */
+const EXPENSE_TYPES = [
+  "meal",
+  "travel",
+  "social_security",
+  "job",
+  "other",
+] as const;
+
+/** How a payment or a business expense was paid: in cash (Kasa) or by transfer (Banka). */
+const PAYMENT_METHODS = ["cash", "transfer"] as const;
+
+/** The kinds of entry that name an expense type (and only these). */
+const EXPENSE_TYPE_KINDS = Object.freeze([
+  "own_expense",
+  "business_expense",
+] as const);
+
+/** The kinds of entry that name a payment method (and only these): money the business paid. */
+const PAYMENT_METHOD_KINDS = Object.freeze([
+  "advance",
+  "salary_payment",
+  "business_expense",
+] as const);
+
 /**
- * How an entry of each kind moves what the person is owed: `1` adds its amount (entitlement),
- * `-1` takes it off (paid), `0` leaves it (a staff cost only).
+ * How an entry of each kind moves what the person is owed: `1` adds its amount (entitlement; an
+ * adjustment's amount carries its own sign), `-1` takes it off (paid), `0` leaves it (a staff
+ * cost only).
  */
 const LEDGER_EFFECTS = Object.freeze({
   commission: 1,
@@ -82,6 +110,7 @@ const LEDGER_EFFECTS = Object.freeze({
   business_expense: 0,
   advance: -1,
   salary_payment: -1,
+  adjustment: 1,
 } as const);
 
 /** A level of a staff member's skill: 1 (beginner) to 5 (master). */
@@ -131,10 +160,14 @@ export {
   DEFAULT_PAGE,
   EMPLOYEE_RECORD_TYPES,
   EMPLOYMENT_TYPES,
+  EXPENSE_TYPE_KINDS,
+  EXPENSE_TYPES,
   LEDGER_EFFECTS,
   LEDGER_KINDS,
   LIMITS,
   MONTH_PATTERN,
+  PAYMENT_METHOD_KINDS,
+  PAYMENT_METHODS,
   SKILL_CODE_PATTERN,
   SKILL_KINDS,
   SKILL_LEVELS,

@@ -1,6 +1,7 @@
 import { isCalendarDate, isId } from "@handijitcom/data";
 import {
   accruedSalaries,
+  checkLedgerEntryShape,
   LEDGER_KINDS,
   ledgerEffect,
   LIMITS,
@@ -13,12 +14,14 @@ import {
   validateSalaryInput,
 } from "@handijitcom/domain-employee";
 import type {
+  ExpenseType,
   LedgerApi,
   LedgerEntry,
   LedgerEntryId,
   LedgerKind,
   LedgerMonth,
   LedgerTotals,
+  PaymentMethod,
   Salary,
   SalaryId,
   SalaryStep,
@@ -53,6 +56,8 @@ type EntryRow = {
   month: string;
   amount: number;
   description: string;
+  expense_type: ExpenseType | "";
+  payment_method: PaymentMethod | null;
   source_type: string | null;
   source_id: string | null;
   cash_movement_id: string | null;
@@ -94,6 +99,8 @@ const toEntry = (row: EntryRow): LedgerEntry => ({
   amount: row.amount,
   effect: ledgerEffect(row.kind, row.amount),
   description: row.description,
+  expenseType: row.expense_type,
+  paymentMethod: row.payment_method,
   sourceType: row.source_type,
   sourceId: row.source_id,
   cashMovementId: row.cash_movement_id,
@@ -101,7 +108,8 @@ const toEntry = (row: EntryRow): LedgerEntry => ({
 
 const ENTRIES = `
   SELECT e.id, e.version, e.created_at, e.updated_at, e.staff_id, s.name AS staff_name, e.kind,
-         e.date, e.month, e.amount, e.description, e.source_type, e.source_id, e.cash_movement_id
+         e.date, e.month, e.amount, e.description, e.expense_type, e.payment_method,
+         e.source_type, e.source_id, e.cash_movement_id
     FROM employee_ledger_entry e
     JOIN employee_staff s ON s.id = e.staff_id`;
 
@@ -116,6 +124,7 @@ const zero = (): LedgerTotals => ({
   salary: 0,
   commission: 0,
   ownExpenses: 0,
+  adjustments: 0,
   entitlement: 0,
   paid: 0,
   remaining: 0,
@@ -127,12 +136,14 @@ const addKind = (totals: LedgerTotals, kind: LedgerKind, total: number) => {
   if (kind === "commission") totals.commission += total;
   else if (kind === "own_expense") totals.ownExpenses += total;
   else if (kind === "business_expense") totals.businessExpenses += total;
+  else if (kind === "adjustment") totals.adjustments += total;
   else totals.paid += total;
 };
 
 /** Fills a month's entitlement and its own remaining (before the months before it). */
 const settle = (totals: LedgerTotals): LedgerTotals => {
-  totals.entitlement = totals.salary + totals.commission + totals.ownExpenses;
+  totals.entitlement =
+    totals.salary + totals.commission + totals.ownExpenses + totals.adjustments;
   totals.remaining = totals.entitlement - totals.paid;
   return totals;
 };
@@ -216,6 +227,7 @@ const createLedger = (x: Context): LedgerApi => {
       sum.salary += month.salary;
       sum.commission += month.commission;
       sum.ownExpenses += month.ownExpenses;
+      sum.adjustments += month.adjustments;
       sum.paid += month.paid;
       sum.businessExpenses += month.businessExpenses;
     }
@@ -315,6 +327,8 @@ const createLedger = (x: Context): LedgerApi => {
         month: value.month ?? monthOf(date),
         amount: value.amount,
         description: value.description ?? "",
+        expense_type: value.expenseType,
+        payment_method: value.paymentMethod,
         source_type: sourceType,
         source_id: sourceId,
         cash_movement_id: value.cashMovementId ?? null,
@@ -347,12 +361,29 @@ const createLedger = (x: Context): LedgerApi => {
         (current.month === monthOf(current.date)
           ? monthOf(date)
           : current.month);
+      // The whole entry is checked again for its kind: a new kind may ask for a field.
+      const shape = checkLedgerEntryShape(
+        {
+          kind: value.kind ?? current.kind,
+          amount: value.amount ?? current.amount,
+          description: value.description ?? current.description,
+          expenseType: value.expenseType ?? current.expense_type,
+          paymentMethod:
+            value.paymentMethod === undefined
+              ? current.payment_method
+              : value.paymentMethod,
+        },
+        texts
+      );
+      x.invalid(shape.fields);
       stores.ledgerEntry.update(current.id, value.version as number, {
-        kind: value.kind ?? current.kind,
+        kind: shape.value.kind,
         date,
         month,
-        amount: value.amount ?? current.amount,
-        description: value.description ?? current.description,
+        amount: shape.value.amount,
+        description: shape.value.description,
+        expense_type: shape.value.expenseType,
+        payment_method: shape.value.paymentMethod,
         cash_movement_id:
           value.cashMovementId === undefined
             ? current.cash_movement_id
@@ -486,6 +517,7 @@ const createLedger = (x: Context): LedgerApi => {
           staffId: staff.id as StaffId,
           name: staff.name,
           monthlySalary: salaryIn(steps, until),
+          adjustments: sum.adjustments,
           entitlement: sum.entitlement,
           paid: sum.paid,
           remaining: sum.remaining,

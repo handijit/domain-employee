@@ -50,7 +50,7 @@ try {
 }
 if (card.skills.length !== 1) throw new Error("ESM: the card lost its skill");
 employee.ledger.setSalary({ staffId: card.id, validFrom: "2026-10", amount: 3_000_000 });
-employee.ledger.record({ staffId: card.id, kind: "advance", date: "2026-11-05", amount: 500_000 });
+employee.ledger.record({ staffId: card.id, kind: "advance", date: "2026-11-05", amount: 500_000, paymentMethod: "cash" });
 if (employee.ledger.balance({ staffId: card.id, month: "2026-11" }).remaining !== 5_500_000)
   throw new Error("ESM: the ledger is broken");
 console.log("@handijitcom/domain-employee, /sqlite, /testing: ESM OK");
@@ -63,7 +63,7 @@ const { createMemoryUsers } = require("@handijitcom/domain-employee/testing");
 
 if (validateStaffInput({ contactId: "" }, EMPLOYEE_TEXTS).fields.contactId !== EMPLOYEE_TEXTS.fields.required)
   throw new Error("CJS: the pure entry is broken");
-if (EMPLOYEE_SCHEMA_VERSION !== 2 || EMPLOYEE_MODULE.after[0] !== "party" || typeof createMemoryUsers().add !== "function")
+if (EMPLOYEE_SCHEMA_VERSION !== 3 || EMPLOYEE_MODULE.after[0] !== "party" || typeof createMemoryUsers().add !== "function")
   throw new Error("CJS: the sqlite or testing entry is broken");
 console.log("@handijitcom/domain-employee, /sqlite, /testing: CJS OK");
 JS

@@ -134,8 +134,9 @@ describe("ledger rules", () => {
 
   test("ledgerEffect follows LEDGER_EFFECTS", () => {
     expect(LEDGER_KINDS.map((kind) => ledgerEffect(kind, 100))).toEqual([
-      100, 100, 0, -100, -100,
+      100, 100, 0, -100, -100, 100,
     ]);
+    expect(ledgerEffect("adjustment", -250)).toBe(-250);
     expect(Object.is(ledgerEffect("business_expense", 5), 0)).toBe(true);
     expect(LEDGER_EFFECTS.advance).toBe(-1);
   });

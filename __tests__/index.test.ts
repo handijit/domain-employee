@@ -18,10 +18,14 @@ describe("entries", () => {
       "EMPLOYEE_TEXTS",
       "EMPLOYEE_WRITE_METHODS",
       "EMPLOYMENT_TYPES",
+      "EXPENSE_TYPES",
+      "EXPENSE_TYPE_KINDS",
       "EmployeeError",
       "LEDGER_EFFECTS",
       "LEDGER_KINDS",
       "LIMITS",
+      "PAYMENT_METHODS",
+      "PAYMENT_METHOD_KINDS",
       "SKILL_KINDS",
       "SKILL_LEVELS",
       "STAFF_STATUSES",
@@ -30,6 +34,7 @@ describe("entries", () => {
       "accruedSalaries",
       "addMonths",
       "asEmployeeClient",
+      "checkLedgerEntryShape",
       "createEmployeeClient",
       "createEmployeeDispatcher",
       "employeeError",
@@ -60,6 +65,7 @@ describe("entries", () => {
 
   test("the sqlite and testing entries", () => {
     expect(Object.keys(sqlite).sort()).toEqual([
+      "EMPLOYEE_LEDGER_ADJUSTMENT_SQL",
       "EMPLOYEE_LEDGER_SQL",
       "EMPLOYEE_MODULE",
       "EMPLOYEE_SCHEMA_SQL",

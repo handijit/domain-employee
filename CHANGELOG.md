@@ -6,6 +6,31 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-15
+
+### Added
+
+- The ledger kind `adjustment` (Düzeltme): a manual signed correction (a prorated month, an
+  opening balance), its amount above or below 0 but never 0, its description required. Its
+  signed amount is part of the entitlement and shows on its own as `adjustments` in
+  `ledger.balance`, `ledger.months` and `ledger.summary`.
+- An entry's `expenseType` (`EXPENSE_TYPES`: `meal`, `travel`, `social_security`, `job`,
+  `other`), required for `own_expense` and `business_expense`, and `paymentMethod`
+  (`PAYMENT_METHODS`: `cash`, `transfer`), required for `advance`, `salary_payment` and
+  `business_expense`; a kind that does not take one drops it (`EXPENSE_TYPE_KINDS`,
+  `PAYMENT_METHOD_KINDS`). `ledger.update` checks the merged entry for its kind
+  (`checkLedgerEntryShape`). Entries recorded with 1.3.0 have neither until they are edited.
+- Schema step 3 (`EMPLOYEE_LEDGER_ADJUSTMENT_SQL`): `employee_ledger_entry` rebuilt with its rows
+  copied, the new kind and amount checks, and the `expense_type` and `payment_method` columns.
+- Texts: the refusal sentences `invalidAdjustment`, `adjustmentNeedsDescription`,
+  `expenseTypeRequired`, `paymentMethodRequired`; labels `ledgerKind.adjustment`, `expenseType`,
+  `paymentMethod`, `ledgerTotals.adjustments`.
+
+### Changed
+
+- Accepts `@handijitcom/app-kit` 4 as a peer (`^1.0.0 || ^2.0.0 || ^3.0.0 || ^4.0.0`); tests run
+  on app-kit 4.1, and the `@handijitcom` dev dependencies are raised to the versions locked.
+
 ## [1.3.0] - 2026-12-15
 
 ### Added

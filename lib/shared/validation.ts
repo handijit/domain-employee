@@ -5,9 +5,11 @@ import { slugify } from "@handijitcom/tr";
 import type {
   DepartmentInput,
   EmploymentType,
+  ExpenseType,
   LedgerEntryChange,
   LedgerEntryInput,
   LedgerKind,
+  PaymentMethod,
   SalaryInput,
   SkillInput,
   SkillKind,
@@ -21,9 +23,13 @@ import type {
 import {
   COLOR_PATTERN,
   EMPLOYMENT_TYPES,
+  EXPENSE_TYPE_KINDS,
+  EXPENSE_TYPES,
   LEDGER_KINDS,
   LIMITS,
   MONTH_PATTERN,
+  PAYMENT_METHOD_KINDS,
+  PAYMENT_METHODS,
   SKILL_CODE_PATTERN,
   SKILL_KINDS,
   SKILL_LEVELS,
@@ -179,24 +185,31 @@ const createForm = (texts: EmployeeTexts) => {
     return undefined;
   };
 
-  /** An amount in kuruş: a whole number from `min` to `LIMITS.amount`. */
+  /**
+   * An amount in kuruş: a whole number from `min` to `LIMITS.amount`, or with `min` `"signed"`
+   * one from `-LIMITS.amount` to `LIMITS.amount` other than 0 (an adjustment); `message` when
+   * it is not.
+   */
   const money = (
     field: string,
     value: unknown,
-    min: 0 | 1,
+    min: 0 | 1 | "signed",
+    message: string,
     required = false
   ): number | undefined => {
     if (value === undefined) {
       if (required) set(field, t.required);
       return undefined;
     }
+    const lowest = min === "signed" ? -LIMITS.amount : min;
     if (
       Number.isSafeInteger(value) &&
-      (value as number) >= min &&
-      (value as number) <= LIMITS.amount
+      (value as number) >= lowest &&
+      (value as number) <= LIMITS.amount &&
+      (min !== "signed" || value !== 0)
     )
       return value as number;
-    set(field, min === 0 ? t.invalidSalary : t.invalidAmount);
+    set(field, message);
     return undefined;
   };
 
@@ -534,7 +547,13 @@ const validateSalaryInput = (
   const value: CheckedSalary = {
     staffId: form.requiredId("staffId", input.staffId),
     validFrom: form.month("validFrom", input.validFrom, true),
-    amount: form.money("amount", input.amount, 0, true),
+    amount: form.money(
+      "amount",
+      input.amount,
+      0,
+      texts.fields.invalidSalary,
+      true
+    ),
     note: form.text("note", input.note, LIMITS.note),
     version: input.version ?? null,
   };
@@ -551,15 +570,64 @@ type CheckedLedgerEntry = {
   month: string | undefined;
   amount: number | undefined;
   description: string | undefined;
+  /** `""` given blank (none). */
+  expenseType: ExpenseType | "" | undefined;
+  paymentMethod: PaymentMethod | null | undefined;
   sourceType: string | null | undefined;
   sourceId: string | null | undefined;
   cashMovementId: string | null | undefined;
 };
 
+/** The fields of a ledger entry that depend on its kind, as stored. */
+type LedgerEntryShape = {
+  kind: LedgerKind;
+  amount: number;
+  description: string;
+  expenseType: ExpenseType | "";
+  paymentMethod: PaymentMethod | null;
+};
+
+/**
+ * The checks of a whole ledger entry for its kind (a new one, or a change merged over the saved
+ * one): only an adjustment's amount may be below 0 and it needs a description; an expense
+ * needs its type, a payment or a business expense its method. A field the kind does not take
+ * is dropped (`""`, null), so a form that kept a hidden value is not refused for it.
+ */
+const checkLedgerEntryShape = (
+  entry: LedgerEntryShape,
+  texts: EmployeeTexts
+): Checked<LedgerEntryShape> => {
+  const t = texts.fields;
+  const fields: FieldErrors = {};
+  const takesType = (EXPENSE_TYPE_KINDS as readonly string[]).includes(
+    entry.kind
+  );
+  const takesMethod = (PAYMENT_METHOD_KINDS as readonly string[]).includes(
+    entry.kind
+  );
+  if (entry.kind === "adjustment") {
+    if (entry.description === "")
+      fields.description = t.adjustmentNeedsDescription;
+  } else if (entry.amount < 0) fields.amount = t.invalidAmount;
+  if (takesType && entry.expenseType === "")
+    fields.expenseType = t.expenseTypeRequired;
+  if (takesMethod && entry.paymentMethod === null)
+    fields.paymentMethod = t.paymentMethodRequired;
+  return {
+    value: {
+      ...entry,
+      expenseType: takesType ? entry.expenseType : "",
+      paymentMethod: takesMethod ? entry.paymentMethod : null,
+    },
+    fields,
+  };
+};
+
 /**
  * The checks of a ledger entry: a new one (`ledger.record`: `staffId`, `kind`, `date` and
- * `amount` required) or a change (`ledger.update`: `id` and `version`; the staff member and
- * the source are not read).
+ * `amount` required, then `checkLedgerEntryShape`) or a change (`ledger.update`: `id` and
+ * `version`; the staff member and the source are not read; the service checks the shape of the
+ * merged entry).
  */
 const validateLedgerEntryInput = (
   input: LedgerEntryInput | LedgerEntryChange,
@@ -590,12 +658,26 @@ const validateLedgerEntryInput = (
         ? form.requiredDay("date", entry.date)
         : undefined,
     month: form.month("month", entry.month),
-    amount: form.money("amount", entry.amount, 1, created),
+    amount: form.money(
+      "amount",
+      entry.amount,
+      "signed",
+      entry.kind === "adjustment" ? t.invalidAdjustment : t.invalidAmount,
+      created
+    ),
     description: form.text(
       "description",
       entry.description,
       LIMITS.description
     ),
+    expenseType:
+      entry.expenseType === null || entry.expenseType === ""
+        ? ""
+        : form.choice("expenseType", entry.expenseType, EXPENSE_TYPES),
+    paymentMethod:
+      entry.paymentMethod === null
+        ? null
+        : form.choice("paymentMethod", entry.paymentMethod, PAYMENT_METHODS),
     sourceType: created
       ? form.nullableText("sourceType", entry.sourceType, LIMITS.source)
       : undefined,
@@ -609,10 +691,27 @@ const validateLedgerEntryInput = (
   const hasId = (value.sourceId ?? null) !== null;
   if (hasType !== hasId)
     form.set(hasType ? "sourceId" : "sourceType", t.sourceIncomplete);
+  if (created && value.kind !== undefined) {
+    const shape = checkLedgerEntryShape(
+      {
+        kind: value.kind,
+        amount: value.amount ?? 1,
+        description: value.description ?? "",
+        expenseType: value.expenseType ?? "",
+        paymentMethod: value.paymentMethod ?? null,
+      },
+      texts
+    );
+    for (const [field, message] of Object.entries(shape.fields))
+      form.set(field, message);
+    value.expenseType = shape.value.expenseType;
+    value.paymentMethod = shape.value.paymentMethod;
+  }
   return { value, fields: form.fields };
 };
 
 export {
+  checkLedgerEntryShape,
   skillCodeOf,
   validateDepartmentInput,
   validateLedgerEntryInput,
@@ -628,4 +727,5 @@ export type {
   CheckedSkill,
   CheckedStaff,
   CheckedStaffSkill,
+  LedgerEntryShape,
 };

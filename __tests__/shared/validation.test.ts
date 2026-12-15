@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  checkLedgerEntryShape,
   EMPLOYEE_TEXTS,
   skillCodeOf,
   validateDepartmentInput,
@@ -364,10 +365,13 @@ describe("validateLedgerEntryInput", () => {
         amount: 1,
         sourceType: " period ",
         sourceId: " p1 ",
+        expenseType: "meal",
+        paymentMethod: "cash",
       },
       t
     );
     expect(fields).toEqual({});
+    // A commission takes no expense type and no payment method: they are dropped.
     expect(value).toEqual({
       id: null,
       version: null,
@@ -377,6 +381,8 @@ describe("validateLedgerEntryInput", () => {
       month: undefined,
       amount: 1,
       description: undefined,
+      expenseType: "",
+      paymentMethod: null,
       sourceType: "period",
       sourceId: "p1",
       cashMovementId: undefined,
@@ -388,6 +394,7 @@ describe("validateLedgerEntryInput", () => {
           kind: "advance",
           date: "2026-11-30",
           amount: 1,
+          paymentMethod: "transfer",
           sourceType: "x",
           sourceId: " ",
         },
@@ -401,15 +408,114 @@ describe("validateLedgerEntryInput", () => {
           kind: "advance",
           date: null as never,
           amount: "1" as never,
+          paymentMethod: "card" as never,
         },
         t
       ).fields
-    ).toEqual({ date: t.fields.required, amount: t.fields.invalidAmount });
+    ).toEqual({
+      date: t.fields.required,
+      amount: t.fields.invalidAmount,
+      paymentMethod: t.fields.invalidChoice,
+    });
+  });
+
+  test("each kind's own fields", () => {
+    const fieldsOf = (input: Record<string, unknown>) =>
+      validateLedgerEntryInput(
+        { staffId: ID, date: "2026-11-30", amount: 5, ...input } as never,
+        t
+      ).fields;
+    expect(fieldsOf({ kind: "own_expense" })).toEqual({
+      expenseType: t.fields.expenseTypeRequired,
+    });
+    expect(fieldsOf({ kind: "own_expense", expenseType: "" })).toEqual({
+      expenseType: t.fields.expenseTypeRequired,
+    });
+    expect(fieldsOf({ kind: "own_expense", expenseType: "fuel" })).toEqual({
+      expenseType: t.fields.invalidChoice,
+    });
+    expect(fieldsOf({ kind: "business_expense", expenseType: null })).toEqual({
+      expenseType: t.fields.expenseTypeRequired,
+      paymentMethod: t.fields.paymentMethodRequired,
+    });
+    expect(
+      fieldsOf({ kind: "salary_payment", paymentMethod: null, amount: -5 })
+    ).toEqual({
+      amount: t.fields.invalidAmount,
+      paymentMethod: t.fields.paymentMethodRequired,
+    });
+    expect(
+      fieldsOf({
+        kind: "business_expense",
+        expenseType: "social_security",
+        paymentMethod: "transfer",
+      })
+    ).toEqual({});
+  });
+
+  test("an adjustment: signed, never 0, with its reason", () => {
+    const adjust = (amount: unknown, description?: string) =>
+      validateLedgerEntryInput(
+        {
+          staffId: ID,
+          kind: "adjustment",
+          date: "2026-11-30",
+          amount: amount as number,
+          ...(description === undefined ? {} : { description }),
+        },
+        t
+      );
+    expect(adjust(-12_345, "Devir").value).toMatchObject({
+      amount: -12_345,
+      description: "Devir",
+      expenseType: "",
+      paymentMethod: null,
+    });
+    expect(adjust(-12_345, "Devir").fields).toEqual({});
+    expect(adjust(5).fields).toEqual({
+      description: t.fields.adjustmentNeedsDescription,
+    });
+    expect(adjust(0, "x").fields).toEqual({
+      amount: t.fields.invalidAdjustment,
+    });
+    expect(adjust(-100_000_000_001, "x").fields).toEqual({
+      amount: t.fields.invalidAdjustment,
+    });
+  });
+
+  test("checkLedgerEntryShape drops what the kind does not take", () => {
+    expect(
+      checkLedgerEntryShape(
+        {
+          kind: "advance",
+          amount: 5,
+          description: "",
+          expenseType: "meal",
+          paymentMethod: "cash",
+        },
+        t
+      )
+    ).toEqual({
+      value: {
+        kind: "advance",
+        amount: 5,
+        description: "",
+        expenseType: "",
+        paymentMethod: "cash",
+      },
+      fields: {},
+    });
   });
 
   test("a change reads only what it changes, never the staff or the source", () => {
     const { value, fields } = validateLedgerEntryInput(
-      { id: ID, version: 3, staffId: "x", sourceType: "s" } as never,
+      {
+        id: ID,
+        version: 3,
+        staffId: "x",
+        sourceType: "s",
+        amount: -4,
+      } as never,
       t
     );
     expect(fields).toEqual({});
@@ -419,7 +525,9 @@ describe("validateLedgerEntryInput", () => {
       staffId: undefined,
       kind: undefined,
       date: undefined,
-      amount: undefined,
+      amount: -4,
+      expenseType: undefined,
+      paymentMethod: undefined,
       sourceType: undefined,
       sourceId: undefined,
     });

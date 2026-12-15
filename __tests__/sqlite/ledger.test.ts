@@ -47,6 +47,7 @@ describe("the owner's scenario", () => {
     const own = ledger.record({
       staffId: ali.id,
       kind: "own_expense",
+      expenseType: "job",
       date: "2026-11-04",
       amount: tl(250),
       description: "Kendi cebinden conta",
@@ -56,6 +57,8 @@ describe("the owner's scenario", () => {
     const business = ledger.record({
       staffId: ali.id,
       kind: "business_expense",
+      expenseType: "meal",
+      paymentMethod: "transfer",
       date: "2026-11-06",
       amount: tl(400),
       description: "Yemek",
@@ -64,6 +67,7 @@ describe("the owner's scenario", () => {
     const advance = ledger.record({
       staffId: ali.id,
       kind: "advance",
+      paymentMethod: "cash",
       date: "2026-11-05",
       amount: tl(5000),
       cashMovementId: missingId(9),
@@ -76,6 +80,7 @@ describe("the owner's scenario", () => {
     ledger.record({
       staffId: ali.id,
       kind: "salary_payment",
+      paymentMethod: "cash",
       date: "2026-11-03",
       month: "2026-10",
       amount: tl(25000),
@@ -90,6 +95,7 @@ describe("the owner's scenario", () => {
       salary: tl(60000),
       commission: tl(1500),
       ownExpenses: tl(250),
+      adjustments: 0,
       entitlement: tl(61750),
       paid: tl(30000),
       remaining: tl(31750),
@@ -110,6 +116,7 @@ describe("the owner's scenario", () => {
         salary: 0,
         commission: 0,
         ownExpenses: 0,
+        adjustments: 0,
         entitlement: 0,
         paid: 0,
         remaining: 0,
@@ -120,6 +127,7 @@ describe("the owner's scenario", () => {
         salary: tl(30000),
         commission: 0,
         ownExpenses: 0,
+        adjustments: 0,
         entitlement: tl(30000),
         paid: tl(25000),
         remaining: tl(5000),
@@ -130,6 +138,7 @@ describe("the owner's scenario", () => {
         salary: tl(30000),
         commission: tl(1500),
         ownExpenses: tl(250),
+        adjustments: 0,
         entitlement: tl(31750),
         paid: tl(5000),
         remaining: tl(31750),
@@ -140,6 +149,7 @@ describe("the owner's scenario", () => {
         salary: tl(30000),
         commission: 0,
         ownExpenses: 0,
+        adjustments: 0,
         entitlement: tl(30000),
         paid: 0,
         remaining: tl(61750),
@@ -157,6 +167,7 @@ describe("the owner's scenario", () => {
         staffId: ali.id,
         name: "Ali Yılmaz",
         monthlySalary: tl(30000),
+        adjustments: 0,
         entitlement: tl(61750),
         paid: tl(30000),
         remaining: tl(31750),
@@ -456,6 +467,7 @@ describe("ledger entries", () => {
         ledger.record({
           staffId: ali.id,
           kind: "advance",
+          paymentMethod: "cash",
           date: "2026-11-01",
           amount: tl(1),
           sourceId: "only-id",
@@ -467,6 +479,7 @@ describe("ledger entries", () => {
         ledger.record({
           staffId: ali.id,
           kind: "advance",
+          paymentMethod: "cash",
           date: "2026-11-01",
           amount: 100_000_000_001,
         })
@@ -480,6 +493,7 @@ describe("ledger entries", () => {
         ledger.record({
           staffId: missingId(),
           kind: "advance",
+          paymentMethod: "cash",
           date: "2026-11-01",
           amount: 1,
         })
@@ -492,6 +506,7 @@ describe("ledger entries", () => {
           staffId: ali.id,
           kind: "advance",
           date: "2026-11-01",
+          paymentMethod: "transfer",
           amount: 1,
         })
       ).reason
@@ -503,6 +518,7 @@ describe("ledger entries", () => {
     const entry = ledger.record({
       staffId: ali.id,
       kind: "advance",
+      paymentMethod: "cash",
       date: "2026-11-05",
       amount: tl(100),
       description: "İlk avans",
@@ -598,7 +614,16 @@ describe("ledger entries", () => {
       kind: "advance" | "own_expense",
       date: string,
       description: string
-    ) => ledger.record({ staffId, kind, date, amount: 100, description }).id;
+    ) =>
+      ledger.record({
+        staffId,
+        kind,
+        date,
+        amount: 100,
+        description,
+        expenseType: "job",
+        paymentMethod: "cash",
+      }).id;
     const a = add(ali.id, "advance", "2026-11-01", "Bayram avansı");
     const b = add(ali.id, "own_expense", "2026-11-03", "Yakıt");
     const c = add(veli.id, "advance", "2026-11-03", "Avans");
@@ -670,6 +695,7 @@ describe("ledger totals", () => {
     ledger.record({
       staffId: zeki.id,
       kind: "own_expense",
+      expenseType: "job",
       date: "2026-11-01",
       amount: 50,
     });
@@ -689,6 +715,7 @@ describe("ledger totals", () => {
       staffId: zeki.id,
       name: "Zeki Acar",
       monthlySalary: null,
+      adjustments: 0,
       entitlement: 50,
       paid: 0,
       remaining: 50,
@@ -708,5 +735,157 @@ describe("ledger totals", () => {
     expect(ledger.summary().map((row) => row.name)).toEqual(["Ali Yılmaz"]);
     // Its history stays readable.
     expect(ledger.balance({ staffId: zeki.id }).remaining).toBe(50);
+  });
+});
+
+describe("adjustments, expense types and payment methods", () => {
+  test("an adjustment is a signed part of the entitlement", () => {
+    const { ledger, ali } = withAli();
+    ledger.setSalary({
+      staffId: ali.id,
+      validFrom: "2026-11",
+      amount: tl(30000),
+    });
+    // Joined on the 16th: half the month is taken back; an opening balance is owed.
+    const prorate = ledger.record({
+      staffId: ali.id,
+      kind: "adjustment",
+      date: "2026-11-30",
+      amount: -tl(15000),
+      description: "Kasım kıst ay düzeltmesi",
+    });
+    expect(prorate).toMatchObject({
+      amount: -tl(15000),
+      effect: -tl(15000),
+      expenseType: "",
+      paymentMethod: null,
+    });
+    ledger.record({
+      staffId: ali.id,
+      kind: "adjustment",
+      date: "2026-10-31",
+      amount: tl(2000),
+      description: "Açılış bakiyesi",
+    });
+    expect(ledger.balance({ staffId: ali.id })).toEqual({
+      salary: tl(30000),
+      commission: 0,
+      ownExpenses: 0,
+      adjustments: -tl(13000),
+      entitlement: tl(17000),
+      paid: 0,
+      remaining: tl(17000),
+      businessExpenses: 0,
+    });
+    expect(
+      ledger
+        .months({ staffId: ali.id, from: "2026-10", to: "2026-11" })
+        .map((month) => [month.adjustments, month.remaining])
+    ).toEqual([
+      [tl(2000), tl(2000)],
+      [-tl(15000), tl(17000)],
+    ]);
+    expect(ledger.summary()[0]).toMatchObject({
+      adjustments: -tl(13000),
+      entitlement: tl(17000),
+      remaining: tl(17000),
+    });
+    expect(
+      ledger.entries({ kind: "adjustment" }).rows.map((row) => row.amount)
+    ).toEqual([-tl(15000), tl(2000)]);
+  });
+
+  test("record and update keep each kind's own fields", () => {
+    const { ledger, ali } = withAli();
+    const own = ledger.record({
+      staffId: ali.id,
+      kind: "own_expense",
+      date: "2026-11-02",
+      amount: tl(80),
+      expenseType: "travel",
+      paymentMethod: "cash",
+    });
+    expect(own).toMatchObject({ expenseType: "travel", paymentMethod: null });
+    expect(
+      refusal(() =>
+        ledger.record({
+          staffId: ali.id,
+          kind: "business_expense",
+          date: "2026-11-02",
+          amount: tl(80),
+        })
+      ).fields
+    ).toEqual(["expenseType", "paymentMethod"]);
+
+    // Turned into a business expense, it needs its payment method.
+    expect(
+      refusal(() =>
+        ledger.update({
+          id: own.id,
+          version: own.version,
+          kind: "business_expense",
+        })
+      )
+    ).toMatchObject({ code: "INVALID", fields: ["paymentMethod"] });
+    const business = ledger.update({
+      id: own.id,
+      version: own.version,
+      kind: "business_expense",
+      expenseType: "social_security",
+      paymentMethod: "transfer",
+    });
+    expect(business).toMatchObject({
+      kind: "business_expense",
+      expenseType: "social_security",
+      paymentMethod: "transfer",
+      effect: 0,
+    });
+    // Turned into an advance, the expense type is dropped and the method kept.
+    const advance = ledger.update({
+      id: own.id,
+      version: business.version,
+      kind: "advance",
+    });
+    expect(advance).toMatchObject({
+      expenseType: "",
+      paymentMethod: "transfer",
+    });
+    expect(
+      refusal(() =>
+        ledger.update({
+          id: own.id,
+          version: advance.version,
+          paymentMethod: null,
+        })
+      ).fields
+    ).toEqual(["paymentMethod"]);
+    // An advance cannot be negative; an adjustment needs its reason.
+    expect(
+      refusal(() =>
+        ledger.update({ id: own.id, version: advance.version, amount: -5 })
+      ).fields
+    ).toEqual(["amount"]);
+    expect(
+      refusal(() =>
+        ledger.update({
+          id: own.id,
+          version: advance.version,
+          kind: "adjustment",
+        })
+      ).fields
+    ).toEqual(["description"]);
+    const adjusted = ledger.update({
+      id: own.id,
+      version: advance.version,
+      kind: "adjustment",
+      amount: -5,
+      description: "Fazla ödeme",
+    });
+    expect(adjusted).toMatchObject({
+      amount: -5,
+      paymentMethod: null,
+      expenseType: "",
+    });
+    expect(ledger.balance({ staffId: ali.id }).adjustments).toBe(-5);
   });
 });

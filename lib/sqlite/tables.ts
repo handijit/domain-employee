@@ -179,6 +179,8 @@ const ledgerEntry = defineTable({
     month: { type: "period", specName: "donem" },
     amount: { type: "integer", scale: "kurus", specName: "tutar" },
     description: { type: "text", specName: "aciklama" },
+    expense_type: { type: "text", specName: "masraf_turu" },
+    payment_method: { type: "text", nullable: true, specName: "odeme_sekli" },
     source_type: { type: "text", nullable: true, specName: "kaynak_turu" },
     source_id: { type: "text", nullable: true, specName: "kaynak_id" },
     cash_movement_id: {
@@ -189,7 +191,7 @@ const ledgerEntry = defineTable({
   },
   search: ["description"],
   description:
-    "An entry of a staff member's ledger (tek hesap): a commission, an own job expense (owed back), a business expense for the person (a cost only), an advance or partial payment, or a salary payment; the engine's record that posted it and its cash movement by id.",
+    "An entry of a staff member's ledger (tek hesap): a commission, an own job expense (owed back), a business expense for the person (a cost only), an advance or partial payment, a salary payment, or a signed adjustment; an expense's type, a payment's method, the engine's record that posted it and its cash movement by id.",
 });
 
 const EMPLOYEE_TABLES = {

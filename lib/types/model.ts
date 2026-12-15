@@ -1,6 +1,8 @@
 import type {
   EMPLOYMENT_TYPES,
+  EXPENSE_TYPES,
   LEDGER_KINDS,
+  PAYMENT_METHODS,
   SKILL_KINDS,
   STAFF_STATUSES,
   UNIT_KINDS,
@@ -22,6 +24,8 @@ type UnitKind = (typeof UNIT_KINDS)[number];
 type SkillKind = (typeof SKILL_KINDS)[number];
 type ValidityStatus = (typeof VALIDITY_STATUSES)[number];
 type LedgerKind = (typeof LEDGER_KINDS)[number];
+type ExpenseType = (typeof EXPENSE_TYPES)[number];
+type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
 /** What every record of the module carries (ORTAK §3). */
 type RecordMeta = {
@@ -362,11 +366,15 @@ type LedgerEntry = RecordMeta & {
   date: string;
   /** The month it counts in, `YYYY-MM` (by default the date's month). */
   month: string;
-  /** Kuruş, more than 0. */
+  /** Kuruş: more than 0, or for an `adjustment` its signed correction (never 0). */
   amount: number;
   /** What it does to what the person is owed: `amount`, `-amount` or 0 (`LEDGER_EFFECTS`). */
   effect: number;
   description: string;
+  /** What an expense was for (`own_expense`, `business_expense`); empty for the other kinds. */
+  expenseType: ExpenseType | "";
+  /** How the business paid (`advance`, `salary_payment`, `business_expense`), or null. */
+  paymentMethod: PaymentMethod | null;
   /** The engine's record that posted it (a commission period), or null. */
   sourceType: string | null;
   sourceId: string | null;
@@ -382,9 +390,17 @@ type LedgerEntryInput = {
   date: string;
   /** `YYYY-MM`; default the date's month. */
   month?: string;
-  /** Kuruş, more than 0. */
+  /** Kuruş, more than 0; an `adjustment`'s is signed (never 0). */
   amount: number;
+  /** Required for an `adjustment` (its reason). */
   description?: string;
+  /** Required for `own_expense` and `business_expense`; dropped for the other kinds. */
+  expenseType?: ExpenseType | "" | null;
+  /**
+   * Required for `advance`, `salary_payment` and `business_expense`; dropped for the other
+   * kinds.
+   */
+  paymentMethod?: PaymentMethod | null;
   /**
    * The engine's record that posted it, both or neither: one live entry per source (an approved
    * commission period is posted to a person once).
@@ -397,7 +413,9 @@ type LedgerEntryInput = {
 /**
  * A change of an entry (`ledger.update`): its `id`, the `version` read and the fields to change
  * (left out: kept). The staff member and the source stay. When only the date changes, the month
- * follows it if it was the old date's month.
+ * follows it if it was the old date's month. The whole entry is checked again for its kind: a
+ * new kind drops the expense type and payment method it does not take, and asks for the ones it
+ * does.
  */
 type LedgerEntryChange = {
   id: string;
@@ -407,6 +425,8 @@ type LedgerEntryChange = {
   month?: string;
   amount?: number;
   description?: string;
+  expenseType?: ExpenseType | "" | null;
+  paymentMethod?: PaymentMethod | null;
   cashMovementId?: string | null;
 };
 
@@ -428,8 +448,8 @@ type LedgerEntryQuery = {
 type LedgerEntryList = { rows: LedgerEntry[]; total: number };
 
 /**
- * A staff member's account in kuruş: `entitlement` = `salary` + `commission` + `ownExpenses`,
- * `remaining` (kalan alacak) = `entitlement` - `paid` (negative when paid ahead).
+ * A staff member's account in kuruş: `entitlement` = `salary` + `commission` + `ownExpenses` +
+ * `adjustments`, `remaining` (kalan alacak) = `entitlement` - `paid` (negative when paid ahead).
  * `businessExpenses` is the staff cost the business paid for the person, outside the balance.
  */
 type LedgerTotals = {
@@ -437,6 +457,8 @@ type LedgerTotals = {
   salary: number;
   commission: number;
   ownExpenses: number;
+  /** The signed sum of the adjustments (corrections, prorations, opening balances). */
+  adjustments: number;
   entitlement: number;
   /** Advances, partial payments and salary payments. */
   paid: number;
@@ -510,6 +532,7 @@ export type {
   DepartmentNode,
   EmployeeEvent,
   EmploymentType,
+  ExpenseType,
   LedgerBalanceQuery,
   LedgerEntry,
   LedgerEntryChange,
@@ -522,6 +545,7 @@ export type {
   LedgerSummaryQuery,
   LedgerSummaryRow,
   LedgerTotals,
+  PaymentMethod,
   RecordMeta,
   Salary,
   SalaryInput,

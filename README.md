@@ -31,7 +31,7 @@ package (a scheduling resource, a work order line, a commission line) names a st
 ## Requirements
 
 - Node.js 24 or later (`node:sqlite`), or Electron's utility process.
-- Peers: `@handijitcom/data` 2.1, `@handijitcom/app-kit` 1, `@handijitcom/date` 1,
+- Peers: `@handijitcom/data` 2.1, `@handijitcom/app-kit` 1 to 4, `@handijitcom/date` 1,
   `@handijitcom/tr` 1.1, `@handijitcom/domain-party` 1 (its tables come first: a card points at a
   contact) and `@handijitcom/domain-attachment` 1 (types only: the documents port).
 
@@ -96,12 +96,13 @@ try {
 ### Pure entry (`@handijitcom/domain-employee`)
 
 - Vocabularies and limits: `STAFF_STATUSES`, `EMPLOYMENT_TYPES`, `UNIT_KINDS`, `SKILL_KINDS`,
-  `VALIDITY_STATUSES`, `SKILL_LEVELS`, `LEDGER_KINDS`, `LEDGER_EFFECTS`, `LIMITS`,
+  `VALIDITY_STATUSES`, `SKILL_LEVELS`, `LEDGER_KINDS`, `LEDGER_EFFECTS`, `EXPENSE_TYPES`,
+  `EXPENSE_TYPE_KINDS`, `PAYMENT_METHODS`, `PAYMENT_METHOD_KINDS`, `LIMITS`,
   `DEFAULT_PAGE`, `EMPLOYEE_RECORD_TYPES`.
 - Texts: `EMPLOYEE_TEXTS` (Turkish; a program lays its own words over them with `texts`).
 - Checks of every input, as field errors: `validateStaffInput`, `validateDepartmentInput`,
   `validateSkillInput`, `validateTeamMemberInput`, `validateSalaryInput`,
-  `validateLedgerEntryInput`, `skillCodeOf`.
+  `validateLedgerEntryInput`, `checkLedgerEntryShape`, `skillCodeOf`.
 - Rules: `validityOf`, `holdsSkill`, `addMonths`, `staffLabel`, `isPlannable`; the ledger's
   `isMonth`, `monthOf`, `shiftMonth`, `salaryIn`, `accruedSalaries`, `ledgerEffect`.
 - Errors: `EmployeeError`, `isEmployeeError`, `employeeError`, `EMPLOYEE_REFUSAL_CODES`,
@@ -126,7 +127,7 @@ alone moves the card's `version`, so a second form that read the card before is 
 
 Also: `createStaffResolver(service.staff)`, `migrateEmployeeSchema`, `employeeSchemaVersion`,
 `EMPLOYEE_MODULE` (for `engine-kit`, after `party`), `EMPLOYEE_SCHEMA_SQL` (step 1),
-`EMPLOYEE_LEDGER_SQL` (step 2), `EMPLOYEE_SCHEMA_STEPS`, `EMPLOYEE_SCHEMA_VERSION`, `EMPLOYEE_TABLES` and `seedSkillId` (the
+`EMPLOYEE_LEDGER_SQL` (step 2), `EMPLOYEE_LEDGER_ADJUSTMENT_SQL` (step 3), `EMPLOYEE_SCHEMA_STEPS`, `EMPLOYEE_SCHEMA_VERSION`, `EMPLOYEE_TABLES` and `seedSkillId` (the
 fixed id `skills.ensure` gives a code, the same in every file).
 
 ### Testing (`@handijitcom/domain-employee/testing`)
@@ -146,31 +147,39 @@ worked out; cash (Kasa) movements are the engine's, and an entry only keeps the 
 - **Accrual (computed, not stored):** every month from the first salary's start up to the month
   asked owes the salary in effect that month (the latest start on or before it), a whole month
   each, none before the month of `hiredOn` or after the month of `leftOn`.
-- **Entries:** `ledger.record({ staffId, kind, date, month?, amount, description?, sourceType?,
-sourceId?, cashMovementId? })`; `month` (the month it counts in) defaults to the date's month.
-  A second live entry with the same `sourceType` and `sourceId` is refused (`ledgerSourceTaken`):
-  the engine posts an approved commission period to a person once. `ledger.update({ id, version,
-kind?, date?, month?, amount?, description?, cashMovementId? })` (the staff member and the source
-  stay; a month that followed the date follows a new date), `ledger.remove(id, version)` (to the
-  bin), `ledger.get(id)`, and `ledger.entries({ staffId?, kind?, from?, to?, search?, limit?,
-offset? })`, the history newest first (`{ rows, total }`).
+- **Entries:** `ledger.record({ staffId, kind, date, month?, amount, description?, expenseType?,
+paymentMethod?, sourceType?, sourceId?, cashMovementId? })`; `month` (the month it counts in)
+  defaults to the date's month. A second live entry with the same `sourceType` and `sourceId` is
+  refused (`ledgerSourceTaken`): the engine posts an approved commission period to a person once.
+  `ledger.update({ id, version, kind?, date?, month?, amount?, description?, expenseType?,
+paymentMethod?, cashMovementId? })` (the staff member and the source stay; a month that followed
+  the date follows a new date; the merged entry is checked again for its kind),
+  `ledger.remove(id, version)` (to the bin), `ledger.get(id)`, and `ledger.entries({ staffId?,
+kind?, from?, to?, search?, limit?, offset? })`, the history newest first (`{ rows, total }`).
 
-| Kind               | Turkish                   | What the person is owed |
-| ------------------ | ------------------------- | ----------------------- |
-| `commission`       | Usta primi                | + (entitlement)         |
-| `own_expense`      | Personelin yaptığı masraf | + (entitlement)         |
-| `business_expense` | Personel gideri           | none: a staff cost only |
-| `advance`          | Avans / ara ödeme         | − (paid)                |
-| `salary_payment`   | Maaş ödemesi              | − (paid)                |
+| Kind               | Turkish                   | What the person is owed | Needs                          |
+| ------------------ | ------------------------- | ----------------------- | ------------------------------ |
+| `commission`       | Usta primi                | + (entitlement)         |                                |
+| `own_expense`      | Personelin yaptığı masraf | + (entitlement)         | `expenseType`                  |
+| `business_expense` | Personel gideri           | none: a staff cost only | `expenseType`, `paymentMethod` |
+| `advance`          | Avans / ara ödeme         | − (paid)                | `paymentMethod`                |
+| `salary_payment`   | Maaş ödemesi              | − (paid)                | `paymentMethod`                |
+| `adjustment`       | Düzeltme                  | ± its signed amount     | `description`                  |
+
+Amounts are above 0, except an adjustment's, which is signed and never 0 (a prorated month, an
+opening balance). `expenseType` is `meal` (Yemek), `travel` (Yol), `social_security` (SGK primi),
+`job` (İş masrafı) or `other` (Diğer); `paymentMethod` is `cash` (Nakit, Kasa) or `transfer`
+(Havale, Banka). A kind that does not take one of them stores none (`""`, null).
 
 - `ledger.balance({ staffId, month? })`: from the start up to `month` (default this month):
-  `{ salary, commission, ownExpenses, entitlement, paid, remaining, businessExpenses }`, where
-  `entitlement = salary + commission + ownExpenses` and `remaining` (kalan alacak) =
-  `entitlement - paid`.
+  `{ salary, commission, ownExpenses, adjustments, entitlement, paid, remaining,
+businessExpenses }`, where `entitlement = salary + commission + ownExpenses + adjustments` and
+  `remaining` (kalan alacak) = `entitlement - paid`.
 - `ledger.months({ staffId, from, to })`: one row per month (at most 240) with that month's
   amounts and `remaining`, what is left at the month's end.
 - `ledger.summary({ status?, search?, month? })`: one row per live card (default `active`), by
-  name: `{ staffId, name, monthlySalary, entitlement, paid, remaining, businessExpenses }`.
+  name: `{ staffId, name, monthlySalary, adjustments, entitlement, paid, remaining,
+businessExpenses }`.
 
 ```ts
 employee.ledger.setSalary({
@@ -183,6 +192,7 @@ employee.ledger.record({
   kind: "advance",
   date: "2026-11-05",
   amount: 500_000,
+  paymentMethod: "cash",
 });
 employee.ledger.balance({ staffId: card.id, month: "2026-11" }).remaining; // 5_500_000
 ```
@@ -193,7 +203,8 @@ employee.ledger.balance({ staffId: card.id, month: "2026-11" }).remaining; // 5_
 `employee_team_member`, all main tables with the common columns, in schema step 1, and the
 ledger's `employee_salary` (`staff_id`, `valid_from` `YYYY-MM`, `amount` kuruş, `note`) and
 `employee_ledger_entry` (`staff_id`, `kind`, `date`, `month`, `amount` kuruş, `description`,
-`source_type`, `source_id`, `cash_movement_id`, `search`) in step 2 (version in
+`expense_type`, `payment_method`, `source_type`, `source_id`, `cash_movement_id`, `search`) in step
+2, rebuilt in step 3 with the adjustment's checks and the two new columns (version in
 `employee_schema`). Codes are unique among live rows through `code_key`; names are listed by
 `name_sort` (`sortKeyTr`). `employee_staff.contact_id` references `party_contact`.
 

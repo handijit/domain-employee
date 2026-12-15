@@ -108,7 +108,7 @@ type QualificationApi = {
 /**
  * A staff member's ledger (tek hesap): the monthly net salary, the commission the engine
  * posts, the person's own job expenses, the business's spending for them, advances and salary
- * payments; what the person is owed and what is left. Cash movements are the engine's: an entry
+ * payments, and signed adjustments; what the person is owed and what is left. Cash movements are the engine's: an entry
  * only keeps the id of its own.
  */
 type LedgerApi = {
