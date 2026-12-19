@@ -1,6 +1,6 @@
 {
   "name": "@handijitcom/domain-employee",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "description": "Staff of Han Dijit desktop programs: a staff card over a domain-party contact with a title, status and access user, the department and team tree, skills and qualifications whose validity follows their domain-attachment documents, each staff member's ledger (salary, commission, expenses, advances and payments, what is left), the resolver scheduling names a person with, and SQLite tables and service.",
   "author": "Ahmet ilhan <ahmetilhan.dev@gmail.com>",
   "license": "MIT",
@@ -106,7 +106,7 @@
     "handijit"
   ],
   "peerDependencies": {
-    "@handijitcom/app-kit": "^1.0.0 || ^2.0.0 || ^3.0.0 || ^4.0.0 || ^5.0.0 || ^6.0.0",
+    "@handijitcom/app-kit": "^1.0.0 || ^2.0.0 || ^3.0.0 || ^4.0.0 || ^5.0.0 || ^6.0.0 || ^7.0.0",
     "@handijitcom/data": "^2.1.0",
     "@handijitcom/date": "^1.0.0",
     "@handijitcom/domain-attachment": "^1.0.0",
