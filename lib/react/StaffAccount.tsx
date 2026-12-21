@@ -1,0 +1,346 @@
+import { ContentCard, TableCard } from "@handijitcom/app-kit/react";
+import { monthOf } from "@handijitcom/domain-employee";
+import type {
+  StaffAccountView,
+  StaffFigures,
+  StaffMovement,
+  StaffPerson,
+} from "@handijitcom/domain-employee";
+import {
+  Button,
+  ConfirmDialog,
+  DataTable,
+  formatDate,
+  formatMoney,
+  StatStrip,
+  toast,
+  TotalsList,
+  UISize,
+  UIVariant,
+} from "@handijitcom/ui";
+import { useCallback, useState } from "react";
+import type { ReactElement } from "react";
+
+import { StaffSalaryDialog } from "./dialogs";
+import { monthLabel, MonthPicker, remainingText } from "./fields";
+import { messageOf, useLoad } from "./requests";
+import { useStaffScreens } from "./StaffProvider";
+
+/** A person's account as a page holds it (`useStaffAccount`). */
+type StaffAccountState = {
+  readonly staffId: string;
+  /** The month shown; null is every month. */
+  readonly month: string | null;
+  readonly setMonth: (month: string | null) => void;
+  readonly person: StaffPerson | null;
+  readonly ledger: StaffAccountView | null;
+  /** Nothing is there yet. */
+  readonly isLoading: boolean;
+  readonly error: string | null;
+  /** Reads again, after a dialog saved. */
+  readonly reload: () => void;
+};
+
+/**
+ * Reads a person and their movements of the chosen month (this month first), for a record page's
+ * heading, `StaffAccountTab` and `StaffSalariesCard`.
+ */
+const useStaffAccount = (staffId: string): StaffAccountState => {
+  const { call, channels, today } = useStaffScreens();
+  const [month, setMonth] = useState<string | null>(() => monthOf(today()));
+  const key = JSON.stringify([staffId, month]);
+  const person = useLoad(key, () =>
+    call<StaffPerson>(channels.person, {
+      staff: staffId,
+      month: month ?? monthOf(today()),
+    })
+  );
+  const ledger = useLoad(key, () =>
+    call<StaffAccountView>(channels.ledger, { staff: staffId, month })
+  );
+  const { reload: reloadPerson } = person;
+  const { reload: reloadLedger } = ledger;
+  const reload = useCallback(() => {
+    reloadPerson();
+    reloadLedger();
+  }, [reloadPerson, reloadLedger]);
+  return {
+    staffId,
+    month,
+    setMonth,
+    person: person.data,
+    ledger: ledger.data,
+    isLoading:
+      (person.isLoading && person.data === null) ||
+      (ledger.isLoading && ledger.data === null),
+    error: person.error ?? ledger.error,
+    reload,
+  };
+};
+
+/** The month's figures: what was earned, the rent, what was paid and what is left or owed. */
+const FiguresCard = ({
+  figures,
+}: {
+  readonly figures: StaffFigures;
+}): ReactElement => {
+  const screens = useStaffScreens();
+  const { texts, say, hasRent } = screens;
+  const t = texts.account;
+  return (
+    <ContentCard title={monthLabel(figures.month)} testId="staff-figures">
+      <StatStrip
+        variant="page"
+        aria-label={t.figures}
+        items={[
+          { value: formatMoney(figures.entitlement), label: t.entitlement },
+          ...(hasRent
+            ? [
+                {
+                  value: formatMoney(figures.rentCharged),
+                  label: t.rentCharged,
+                },
+              ]
+            : []),
+          { value: formatMoney(figures.paid), label: t.paid },
+          {
+            value: formatMoney(Math.abs(figures.remaining)),
+            label: figures.remaining < 0 ? t.owing : t.remaining,
+            ...(figures.carried === 0
+              ? {}
+              : {
+                  hint: say(t.carried, {
+                    amount: remainingText(screens, figures.carried),
+                  }),
+                }),
+          },
+        ]}
+      />
+    </ContentCard>
+  );
+};
+
+type StaffAccountTabProps = {
+  readonly account: StaffAccountState;
+  /** Told after a movement was removed. */
+  readonly onChanged?: () => void;
+};
+
+/**
+ * Hesap: the month's figures and the movements with what is left after each. A movement is
+ * removed here with its money; one the program posted has no "Sil".
+ */
+const StaffAccountTab = ({
+  account,
+  onChanged,
+}: StaffAccountTabProps): ReactElement => {
+  const screens = useStaffScreens();
+  const { call, channels, texts, say } = screens;
+  const t = texts.account;
+  const [removing, setRemoving] = useState<StaffMovement | null>(null);
+  const { person, ledger, month, setMonth, reload } = account;
+
+  const warningOf = ({ kind, method }: StaffMovement): string => {
+    if (method === null) return t.removeEntry;
+    return kind === "rent_payment"
+      ? say(t.removeReceived, { where: texts.outOf[method] })
+      : say(t.removePaid, { where: texts.into[method] });
+  };
+  const remove = async (row: StaffMovement): Promise<void> => {
+    try {
+      await call(channels.removeEntry, { id: row.id, version: row.version });
+      toast.success(say(t.removed, { kind: row.kindLabel }));
+      setRemoving(null);
+      onChanged?.();
+    } catch (cause) {
+      toast.error(messageOf(cause, texts.common.failed));
+    }
+    // After a refusal too: the movement may have changed meanwhile.
+    reload();
+  };
+  const totalsOf = ({ opening, totals }: StaffAccountView) => [
+    { term: t.opening, description: remainingText(screens, opening) },
+    { term: t.entitlement, description: formatMoney(totals.entitlement) },
+    ...(totals.rentCharged === 0
+      ? []
+      : [
+          {
+            term: t.rentCharged,
+            description: formatMoney(totals.rentCharged),
+          },
+        ]),
+    ...(totals.rentPaid === 0
+      ? []
+      : [{ term: t.rentPaid, description: formatMoney(totals.rentPaid) }]),
+    { term: t.paid, description: formatMoney(totals.paid) },
+    {
+      term: t.businessExpenses,
+      description: formatMoney(totals.businessExpenses),
+    },
+    {
+      term: totals.remaining < 0 ? t.owing : t.remaining,
+      description: formatMoney(Math.abs(totals.remaining)),
+      isTotal: true,
+    },
+  ];
+
+  return (
+    <>
+      {person === null ? null : <FiguresCard figures={person.figures} />}
+      <TableCard
+        title={t.movements}
+        toolbar={<MonthPicker value={month} onChange={setMonth} withAll />}
+        totals={
+          ledger === null ? undefined : <TotalsList items={totalsOf(ledger)} />
+        }
+        testId="staff-ledger"
+      >
+        <DataTable<StaffMovement>
+          label={t.movements}
+          rows={[...(ledger?.rows ?? [])]}
+          getRowKey={(row) => row.id ?? `salary-${row.month}`}
+          emptyMessage={month === null ? t.emptyAll : t.emptyMonth}
+          columns={[
+            {
+              key: "date",
+              label: texts.common.day,
+              render: (row) => formatDate(row.date),
+            },
+            {
+              key: "kind",
+              label: t.movement,
+              isAlwaysVisible: true,
+              render: (row) => row.kindLabel,
+            },
+            {
+              key: "description",
+              label: texts.common.description,
+              render: (row) =>
+                [
+                  row.expenseType,
+                  row.paymentMethod ?? "",
+                  row.description,
+                  row.signed === 0 ? t.noEffect : "",
+                ]
+                  .filter((part) => part !== "")
+                  .join(" · ") || texts.common.none,
+            },
+            {
+              key: "amount",
+              label: texts.common.amount,
+              isMoney: true,
+              // Never signed: the movement says owed or paid, the remaining shows its effect.
+              render: (row) => formatMoney(Math.abs(row.amount)),
+            },
+            {
+              key: "remaining",
+              label: t.remaining,
+              isNumeric: true,
+              isAlwaysVisible: true,
+              render: (row) => remainingText(screens, row.remaining),
+            },
+            {
+              key: "remove",
+              label: t.actions,
+              isPrintHidden: true,
+              render: (row) =>
+                row.isRemovable ? (
+                  <Button
+                    variant={UIVariant.SECONDARY}
+                    size={UISize.SMALL}
+                    onClick={() => {
+                      setRemoving(row);
+                    }}
+                  >
+                    {t.remove}
+                  </Button>
+                ) : null,
+            },
+          ]}
+        />
+      </TableCard>
+      {removing === null ? null : (
+        <ConfirmDialog
+          isOpen
+          onClose={() => {
+            setRemoving(null);
+          }}
+          title={say(t.removeTitle, { kind: removing.kindLabel })}
+          description={warningOf(removing)}
+          confirmLabel={t.remove}
+          variant="destructive"
+          onConfirm={() => remove(removing)}
+          testId="staff-entry-remove"
+        />
+      )}
+    </>
+  );
+};
+
+/** A person's salaries, newest start first, with "Maaşı değiştir". */
+const StaffSalariesCard = ({
+  account,
+}: {
+  readonly account: StaffAccountState;
+}): ReactElement => {
+  const { texts } = useStaffScreens();
+  const t = texts.salary;
+  const [isOpen, setOpen] = useState(false);
+  const salaries = account.person?.salaries ?? [];
+  return (
+    <>
+      <TableCard
+        title={t.title}
+        toolbar={
+          <Button
+            variant={UIVariant.SECONDARY}
+            onClick={() => {
+              setOpen(true);
+            }}
+          >
+            {t.change}
+          </Button>
+        }
+        testId="staff-salaries"
+      >
+        <DataTable<StaffPerson["salaries"][number]>
+          label={t.title}
+          rows={[...salaries]}
+          getRowKey={(row) => row.id}
+          emptyMessage={t.empty}
+          columns={[
+            {
+              key: "from",
+              label: t.from,
+              isAlwaysVisible: true,
+              render: (row) => monthLabel(row.validFrom),
+            },
+            {
+              key: "amount",
+              label: t.amount,
+              isMoney: true,
+              isAlwaysVisible: true,
+              render: (row) => formatMoney(row.amount),
+            },
+          ]}
+        />
+      </TableCard>
+      {isOpen ? (
+        <StaffSalaryDialog
+          staffId={account.staffId}
+          salaries={salaries}
+          onClose={() => {
+            setOpen(false);
+          }}
+          onSaved={() => {
+            setOpen(false);
+            account.reload();
+          }}
+        />
+      ) : null}
+    </>
+  );
+};
+
+export { StaffAccountTab, StaffSalariesCard, useStaffAccount };
+export type { StaffAccountState, StaffAccountTabProps };

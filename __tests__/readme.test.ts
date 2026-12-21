@@ -8,7 +8,11 @@ import {
 import { expect, test } from "vitest";
 
 import { isEmployeeError } from "../lib/index";
-import { createEmployeeService, migrateEmployeeSchema } from "../lib/sqlite";
+import {
+  createEmployeeService,
+  createStaffAccount,
+  migrateEmployeeSchema,
+} from "../lib/sqlite";
 
 // The README's quick start, as written there.
 test("quick start", () => {
@@ -48,4 +52,44 @@ test("quick start", () => {
     if (isEmployeeError(error)) reason = error.details.reason;
   }
   expect(reason).toBe("contactHasStaff");
+});
+
+// The README's staff account, as written there.
+test("staff account", () => {
+  const db = new DatabaseSync(":memory:");
+  migrateDataTables(db);
+  migratePartySchema(db);
+  migrateEmployeeSchema(db);
+  const data = createDataContext(db);
+  const party = createPartyStore(data);
+  const employee = createEmployeeService(data, { contacts: party.contacts });
+  const account = createStaffAccount(data, employee, {
+    contacts: party.contacts,
+    money: {
+      post: () => "0193a3c4-7e21-7a3b-9c4d-0000000000b1",
+      reverse: () => undefined,
+    },
+  });
+  const veli = account.hire({
+    name: "Veli Kaya",
+    hiredOn: "2026-12-01",
+    salary: 3_000_000,
+    isPlanned: false,
+  });
+  account.pay({
+    staffId: veli,
+    kind: "advance",
+    amount: 500_000,
+    date: "2026-12-10",
+    method: "cash",
+  });
+  account.post({
+    staffId: veli,
+    kind: "tip",
+    amount: 40_000,
+    date: "2026-12-11",
+    sourceType: "salon.tip",
+    sourceId: "receipt-1",
+  });
+  expect(account.person(veli, "2026-12").figures.remaining).toBe(2_540_000);
 });

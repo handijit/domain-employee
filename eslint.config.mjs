@@ -5,7 +5,7 @@ import { library, patterns } from "@handijitcom/config/eslint";
 // its published name, so a program that loads several holds one copy of each.
 const otherEntries = (own) => ({
   group: [
-    ...["shared", "sqlite", "testing", "types"]
+    ...["shared", "sqlite", "react", "testing", "types"]
       .filter((entry) => entry !== own)
       .flatMap((entry) => [`../${entry}/*`, `../../${entry}/*`]),
     "../index",
@@ -24,17 +24,18 @@ const NO_ELECTRON = {
 
 const NO_REACT = {
   regex: "^react(-dom)?(/.*)?$",
-  message: "The package has no screens; it carries no React.",
+  message: "Only the react entry carries React.",
 };
 
 const NO_COMPONENTS = {
   group: ["@handijitcom/ui", "@handijitcom/ui/*", "@handijitcom/app-kit/*"],
-  message: "The package has no screens; it carries no components.",
+  message: "Only the react entry carries components.",
 };
 
 export default [
   ...library({
     rootDir: import.meta.dirname,
+    react: ["lib/react/**/*.{ts,tsx}"],
     layers: {
       // The pure entry loads in every process: main, the data process, a preload and a page.
       index: {
@@ -66,6 +67,11 @@ export default [
           NO_ELECTRON,
         ],
       },
+      react: {
+        environment: "renderer",
+        zod: "forbid",
+        restrict: [otherEntries("react"), NO_ELECTRON],
+      },
       // Tests of a program or a package that builds on the staff cards.
       testing: {
         environment: "main",
@@ -82,5 +88,16 @@ export default [
   {
     files: ["scripts/**/*.mjs"],
     rules: { "no-console": "off" },
+  },
+  {
+    // Test harnesses capture what a hook returned from inside components; the React Compiler
+    // rules guard library code, not that.
+    files: ["__tests__/**"],
+    rules: {
+      "react-hooks/globals": "off",
+      "react-hooks/immutability": "off",
+      "react-hooks/refs": "off",
+      "react-hooks/purity": "off",
+    },
   },
 ];

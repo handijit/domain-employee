@@ -123,28 +123,40 @@ const SALARIES = `SELECT * FROM employee_salary WHERE staff_id = ? AND deleted_a
 const zero = (): LedgerTotals => ({
   salary: 0,
   commission: 0,
+  tips: 0,
   ownExpenses: 0,
   adjustments: 0,
   entitlement: 0,
+  rentCharged: 0,
+  rentPaid: 0,
   paid: 0,
   remaining: 0,
   businessExpenses: 0,
 });
 
-/** Adds one month's sum of a kind of entry to a month's totals. */
-const addKind = (totals: LedgerTotals, kind: LedgerKind, total: number) => {
-  if (kind === "commission") totals.commission += total;
-  else if (kind === "own_expense") totals.ownExpenses += total;
-  else if (kind === "business_expense") totals.businessExpenses += total;
-  else if (kind === "adjustment") totals.adjustments += total;
-  else totals.paid += total;
-};
+/** The total each kind of entry is summed in. */
+const TOTAL_OF = {
+  commission: "commission",
+  tip: "tips",
+  own_expense: "ownExpenses",
+  business_expense: "businessExpenses",
+  adjustment: "adjustments",
+  advance: "paid",
+  salary_payment: "paid",
+  rent_charge: "rentCharged",
+  rent_payment: "rentPaid",
+} as const satisfies Record<LedgerKind, keyof LedgerTotals>;
 
 /** Fills a month's entitlement and its own remaining (before the months before it). */
 const settle = (totals: LedgerTotals): LedgerTotals => {
   totals.entitlement =
-    totals.salary + totals.commission + totals.ownExpenses + totals.adjustments;
-  totals.remaining = totals.entitlement - totals.paid;
+    totals.salary +
+    totals.commission +
+    totals.tips +
+    totals.ownExpenses +
+    totals.adjustments;
+  totals.remaining =
+    totals.entitlement - totals.rentCharged + totals.rentPaid - totals.paid;
   return totals;
 };
 
@@ -215,7 +227,7 @@ const createLedger = (x: Context): LedgerApi => {
       staff.id,
       until
     ))
-      addKind(of(sum.month), sum.kind, sum.total);
+      of(sum.month)[TOTAL_OF[sum.kind]] += sum.total;
     for (const month of totals.values()) settle(month);
     return { totals, salaries };
   };
@@ -226,8 +238,11 @@ const createLedger = (x: Context): LedgerApi => {
     for (const month of totals) {
       sum.salary += month.salary;
       sum.commission += month.commission;
+      sum.tips += month.tips;
       sum.ownExpenses += month.ownExpenses;
       sum.adjustments += month.adjustments;
+      sum.rentCharged += month.rentCharged;
+      sum.rentPaid += month.rentPaid;
       sum.paid += month.paid;
       sum.businessExpenses += month.businessExpenses;
     }
@@ -294,19 +309,16 @@ const createLedger = (x: Context): LedgerApi => {
 
   // -------------------------------------------------------------------------------- entries ---
 
-  const sourceTaken = (
+  const sourceRow = (
     sourceType: string,
-    sourceId: string,
-    name: string
-  ): void => {
-    const taken = x.get<{ id: string }>(
-      `SELECT id FROM employee_ledger_entry
-        WHERE source_type = ? AND source_id = ? AND deleted_at IS NULL`,
+    sourceId: string
+  ): EntryRow | undefined =>
+    x.get<EntryRow>(
+      `${ENTRIES} WHERE e.source_type = ? AND e.source_id = ? AND e.deleted_at IS NULL
+        ORDER BY e.created_at, e.id LIMIT 1`,
       sourceType,
       sourceId
     );
-    if (taken !== undefined) x.fail("ledgerSourceTaken", { name });
-  };
 
   const record: LedgerApi["record"] = (input) => {
     const { value, fields } = validateLedgerEntryInput(input, texts);
@@ -317,8 +329,11 @@ const createLedger = (x: Context): LedgerApi => {
       const staff = liveStaff(value.staffId as string);
       const sourceType = value.sourceType ?? null;
       const sourceId = value.sourceId ?? null;
-      if (sourceType !== null)
-        sourceTaken(sourceType, sourceId as string, staff.name);
+      if (
+        sourceType !== null &&
+        sourceRow(sourceType, sourceId as string) !== undefined
+      )
+        x.fail("ledgerSourceTaken", { name: staff.name });
       const date = value.date as string;
       const row = stores.ledgerEntry.insert({
         staff_id: staff.id,
@@ -342,6 +357,15 @@ const createLedger = (x: Context): LedgerApi => {
   const get: LedgerApi["get"] = (id) => {
     if (typeof id !== "string" || !isId(id)) return null;
     const row = entryRow(id);
+    return row === undefined ? null : toEntry(row);
+  };
+
+  const bySource: LedgerApi["bySource"] = (sourceType, sourceId) => {
+    if (typeof sourceType !== "string" || typeof sourceId !== "string")
+      throw new TypeError(
+        "ledger.bySource: the source type and the source id are required"
+      );
+    const row = sourceRow(sourceType, sourceId);
     return row === undefined ? null : toEntry(row);
   };
 
@@ -517,8 +541,11 @@ const createLedger = (x: Context): LedgerApi => {
           staffId: staff.id as StaffId,
           name: staff.name,
           monthlySalary: salaryIn(steps, until),
+          tips: sum.tips,
           adjustments: sum.adjustments,
           entitlement: sum.entitlement,
+          rentCharged: sum.rentCharged,
+          rentPaid: sum.rentPaid,
           paid: sum.paid,
           remaining: sum.remaining,
           businessExpenses: sum.businessExpenses,
@@ -532,6 +559,7 @@ const createLedger = (x: Context): LedgerApi => {
     removeSalary,
     record,
     get,
+    bySource,
     update,
     remove,
     entries,

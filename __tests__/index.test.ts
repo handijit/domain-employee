@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import * as pure from "../lib/index";
+import * as react from "../lib/react";
 import * as sqlite from "../lib/sqlite";
 import * as testing from "../lib/testing";
 
@@ -26,8 +27,10 @@ describe("entries", () => {
       "LIMITS",
       "PAYMENT_METHODS",
       "PAYMENT_METHOD_KINDS",
+      "SKILL_FIELDS",
       "SKILL_KINDS",
       "SKILL_LEVELS",
+      "STAFF_FIELDS",
       "STAFF_STATUSES",
       "UNIT_KINDS",
       "VALIDITY_STATUSES",
@@ -49,7 +52,10 @@ describe("entries", () => {
       "salaryIn",
       "shiftMonth",
       "skillCodeOf",
+      "staffAccountChannels",
+      "staffAccountOperations",
       "staffLabel",
+      "staffStatementTemplate",
       "toFieldIssues",
       "validateDepartmentInput",
       "validateLedgerEntryInput",
@@ -66,6 +72,7 @@ describe("entries", () => {
   test("the sqlite and testing entries", () => {
     expect(Object.keys(sqlite).sort()).toEqual([
       "EMPLOYEE_LEDGER_ADJUSTMENT_SQL",
+      "EMPLOYEE_LEDGER_RENT_SQL",
       "EMPLOYEE_LEDGER_SQL",
       "EMPLOYEE_MODULE",
       "EMPLOYEE_SCHEMA_SQL",
@@ -73,14 +80,37 @@ describe("entries", () => {
       "EMPLOYEE_SCHEMA_VERSION",
       "EMPLOYEE_TABLES",
       "createEmployeeService",
+      "createStaffAccount",
       "createStaffResolver",
       "employeeSchemaVersion",
       "migrateEmployeeSchema",
       "seedSkillId",
+      "skillRecord",
+      "staffAccountOps",
+      "staffRecord",
     ]);
     expect(Object.keys(testing).sort()).toEqual([
       "createMemoryDocuments",
       "createMemoryUsers",
+    ]);
+  });
+
+  test("the react entry", () => {
+    expect(Object.keys(react).sort()).toEqual([
+      "NewStaffDialog",
+      "STAFF_SCREEN_TEXTS",
+      "StaffAccountTab",
+      "StaffAccountsPage",
+      "StaffAdjustDialog",
+      "StaffDialog",
+      "StaffExpenseDialog",
+      "StaffPaymentDialog",
+      "StaffProvider",
+      "StaffRentDialog",
+      "StaffSalariesCard",
+      "StaffSalaryDialog",
+      "StaffSettings",
+      "useStaffAccount",
     ]);
   });
 });

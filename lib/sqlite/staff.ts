@@ -26,6 +26,7 @@ import type {
   StaffRow,
   StaffSkill,
   StaffSkillId,
+  StaffSort,
   StaffStatus,
 } from "@handijitcom/domain-employee";
 
@@ -118,6 +119,31 @@ const SKILLS_OF = `
 
 /** A card's skills in Turkish alphabetical order of their names. */
 const BY_SKILL_NAME = "ORDER BY k.name_sort, k.code, ss.id";
+
+/** What a card is sorted by; null has no value and goes last either way. */
+const SORT_VALUE: Readonly<Record<StaffSort, (row: Row) => string | null>> = {
+  name: (row) => row.name,
+  title: (row) => (row.title === "" ? null : row.title),
+  hiredOn: (row) => row.hired_on,
+  leftOn: (row) => row.left_on,
+  status: (row) => String(STAFF_STATUSES.indexOf(row.status)),
+};
+
+/** Rows read in the order of their names, in the order asked (the sort keeps ties as they are). */
+const sortRows = (
+  rows: Row[],
+  sort: StaffSort,
+  isDescending: boolean
+): Row[] => {
+  const valueOf = SORT_VALUE[sort];
+  const sign = isDescending ? -1 : 1;
+  return rows.sort((a, b) => {
+    const [first, second] = [valueOf(a), valueOf(b)];
+    if (first === null || second === null)
+      return Number(first === null) - Number(second === null);
+    return sign * compareTr(first, second);
+  });
+};
 
 /** The staff part, and the lookup the other parts share. */
 type StaffPart = StaffApi & {
@@ -394,10 +420,18 @@ const createStaff = (
     const params: (string | number)[] = [];
     const status = query.status ?? "active";
     if (status !== "all") {
-      if (!(STAFF_STATUSES as readonly string[]).includes(status))
-        throw new TypeError("staff.list: status must be a staff status or all");
-      where.push("s.status = ?");
-      params.push(status);
+      const wanted = typeof status === "string" ? [status] : status;
+      if (
+        !Array.isArray(wanted) ||
+        wanted.some(
+          (one) => !(STAFF_STATUSES as readonly string[]).includes(one)
+        )
+      )
+        throw new TypeError(
+          "staff.list: status must be a staff status, several or all"
+        );
+      where.push(`s.status IN (${wanted.map(() => "?").join(", ")})`);
+      params.push(...(wanted as string[]));
     }
     if (query.employmentType !== undefined) {
       if (
@@ -424,6 +458,23 @@ const createStaff = (
       );
       params.push(query.teamId);
     }
+    if (query.anySkill !== undefined) {
+      if (
+        !Array.isArray(query.anySkill) ||
+        query.anySkill.some((skill) => typeof skill !== "string")
+      )
+        throw new TypeError(
+          "staff.list: anySkill must be an array of skill ids"
+        );
+      where.push(
+        `EXISTS (SELECT 1 FROM employee_staff_skill h WHERE h.staff_id = s.id
+           AND h.skill_id IN (${query.anySkill.map(() => "?").join(", ")}) AND h.deleted_at IS NULL)`
+      );
+      params.push(...(query.anySkill as string[]));
+    }
+    const { sort = "name", direction = "asc" } = query;
+    if (!Object.hasOwn(SORT_VALUE, sort))
+      throw new TypeError("staff.list: sort must be one of the staff sorts");
     if (query.search !== undefined && typeof query.search !== "string")
       throw new TypeError("staff.list: search must be a string");
     const search = x.searchWhere("s.search", query.search);
@@ -455,6 +506,7 @@ const createStaff = (
       );
       rows = rows.filter((row) => holding.has(row.id));
     }
+    rows = sortRows(rows, sort, direction === "desc");
     const { offset, limit } = x.page(query);
     const pageRows = rows.slice(offset, offset + limit);
     const codes = new Map<string, string[]>();

@@ -38,6 +38,12 @@ const EMPLOYEE_TEXTS = {
     salaryExists:
       "{name} için {month} ayından geçerli bir maaş zaten var; onu açıp değiştirin.",
     ledgerEntryNotFound: "Hesap hareketi bulunamadı; silinmiş olabilir.",
+    staffInUse:
+      "{name} hesabında maaş ya da hareket var; kart silinmez, “Ayrıldı” yapın.",
+    commissionEntry:
+      "Prim satırı onaylı aylık primden gelir; silinemez ve elle değiştirilmez.",
+    postedEntry:
+      "Bu hareketi program işledi; kaynağındaki kayıttan düzeltilir, buradan silinmez.",
     ledgerSourceTaken:
       "Bu kayıt {name} hesabına zaten işlenmiş; aynı kayıt iki kez işlenmez.",
   },
@@ -70,6 +76,7 @@ const EMPLOYEE_TEXTS = {
     adjustmentNeedsDescription: "Düzeltmenin açıklamasını girin.",
     expenseTypeRequired: "Masraf türünü seçin.",
     paymentMethodRequired: "Ödeme şeklini seçin (Nakit ya da Havale).",
+    invalidVersion: "Kayıt bu arada değişmiş olabilir; ekranı yenileyin.",
   },
   /** The kinds a list shows. */
   labels: {
@@ -93,11 +100,14 @@ const EMPLOYEE_TEXTS = {
     },
     ledgerKind: {
       commission: "Usta primi",
-      own_expense: "Personelin yaptığı masraf",
-      business_expense: "Personel gideri",
+      own_expense: "Kendi cebinden masraf",
+      business_expense: "İşletme masrafı",
       advance: "Avans / ara ödeme",
       salary_payment: "Maaş ödemesi",
       adjustment: "Düzeltme",
+      tip: "Bahşiş",
+      rent_charge: "Koltuk kirası",
+      rent_payment: "Kira tahsilatı",
     },
     expenseType: {
       meal: "Yemek",
@@ -110,13 +120,35 @@ const EMPLOYEE_TEXTS = {
     ledgerTotals: {
       salary: "Maaş",
       commission: "Usta primi",
+      tips: "Bahşiş",
       ownExpenses: "Personelin masrafları",
       adjustments: "Düzeltmeler",
       entitlement: "Hak ediş",
+      rentCharged: "Koltuk kirası",
+      rentPaid: "Ödediği kira",
       paid: "Ödenen",
       remaining: "Kalan alacak",
       businessExpenses: "Personel giderleri",
     },
+  },
+  /** The words the account writes (`createStaffAccount`). */
+  account: {
+    /** The money movement's category, its note and why it was taken back. */
+    category: "Personel",
+    movementNote: "{kind} · {name}",
+    reversal: "{kind} silindi · {name}",
+    commissionNote: "{kind} · {period}",
+    /** The accrued salary's name among the movements. */
+    salary: "Maaş",
+    /** The undo steps. */
+    hired: "Personel eklendi",
+    salarySaved: "Maaş kaydedildi",
+    salaryRemoved: "Maaş silindi",
+    adjusted: "Düzeltme girildi",
+    /** The printed statement. */
+    statementTitle: "PERSONEL HESAP DÖKÜMÜ",
+    remainingOwed: "Kalan alacak",
+    remainingOwing: "Personelin borcu",
   },
   /** Why a unit's kind cannot change (`departmentKindLocked`). */
   kindLocked: {

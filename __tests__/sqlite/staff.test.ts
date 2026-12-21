@@ -558,6 +558,39 @@ describe("staff links, names, bin and resolution", () => {
     ).toThrow(TypeError);
   });
 
+  test("the list takes several statuses, any of the skills and a sort", () => {
+    const { service, contact } = openService();
+    const brakes = service.skills.save({ name: "Fren" });
+    const engine = service.skills.save({ name: "Motor" });
+    const add = (name: string, fields: object) =>
+      service.staff.save({ contactId: contact(name), ...fields });
+    add("Ali", { hiredOn: "2026-03-01", skills: ["fren"] });
+    add("Banu", { status: "suspended", skills: ["motor"] });
+    add("Cem", { status: "left", leftOn: "2026-10-01", title: "Usta" });
+    const names = (query: object): string[] =>
+      service.staff.list(query).rows.map((row) => row.name);
+    expect(names({ status: ["suspended", "left"] })).toEqual(["Banu", "Cem"]);
+    expect(names({ status: [] })).toEqual([]);
+    expect(names({ status: "all", anySkill: [brakes.id, engine.id] })).toEqual([
+      "Ali",
+      "Banu",
+    ]);
+    expect(names({ status: "all", sort: "status", direction: "desc" })).toEqual(
+      ["Cem", "Banu", "Ali"]
+    );
+    expect(names({ status: "all", sort: "title" })[0]).toBe("Cem");
+    expect(names({ status: "all", sort: "hiredOn" })[0]).toBe("Ali");
+    expect(names({ status: "all", sort: "leftOn" })[0]).toBe("Cem");
+    for (const bad of [
+      { status: ["gone"] },
+      { status: 5 },
+      { anySkill: "fren" },
+      { anySkill: [5] },
+      { sort: "salary" },
+    ])
+      expect(() => service.staff.list(bad as never)).toThrow(TypeError);
+  });
+
   test("an event handler's throw undoes the write", () => {
     const { service, contact } = openService({
       onEvent: () => {

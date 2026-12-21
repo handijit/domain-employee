@@ -12,9 +12,10 @@ signs in as; the **department and team tree** with team leads; the company's **s
 qualifications**, whose validity on a day follows their start, their length in months and the
 expiry of the `domain-attachment` document that proves them; each staff member's **ledger**
 (tek hesap: monthly net salary, commission, expenses, advances and payments, what is owed and
-what is left); and the **resolver** another
-package (a scheduling resource, a work order line, a commission line) names a staff member with
-(`employee.staff`).
+what is left), its tips and the rent of a rented place; the **resolver** another package (a
+scheduling resource, a work order line, a commission line) names a staff member with
+(`employee.staff`); and what an engine puts over them: the **records** of its settings, the
+**staff account** with its money through a port, and the **React screens** of both.
 
 ## Table of contents
 
@@ -23,6 +24,9 @@ package (a scheduling resource, a work order line, a commission line) names a st
 - [Quick start](#quick-start)
 - [API reference](#api-reference)
 - [Staff ledger](#staff-ledger)
+- [Records](#records)
+- [Staff account](#staff-account)
+- [Screens](#screens)
 - [Tables](#tables)
 - [Errors](#errors)
 - [Migrating from @handijit/domain-employee](#migrating-from-handijitdomain-employee)
@@ -31,9 +35,11 @@ package (a scheduling resource, a work order line, a commission line) names a st
 ## Requirements
 
 - Node.js 24 or later (`node:sqlite`), or Electron's utility process.
-- Peers: `@handijitcom/data` 2.1, `@handijitcom/app-kit` 1 to 4, `@handijitcom/date` 1,
-  `@handijitcom/tr` 1.1, `@handijitcom/domain-party` 1 (its tables come first: a card points at a
-  contact) and `@handijitcom/domain-attachment` 1 (types only: the documents port).
+- Peers: `@handijitcom/data` 2.6, `@handijitcom/app-kit` 7, `@handijitcom/engine-kit` 2.1,
+  `@handijitcom/date` 1, `@handijitcom/tr` 1.1, `@handijitcom/domain-party` 1 (its tables come
+  first: a card points at a contact) and `@handijitcom/domain-attachment` 1 (types only: the
+  documents port).
+- For `/react`: `react` 19 and `@handijitcom/ui` 4.16 (optional peers).
 
 ## Installation
 
@@ -107,6 +113,10 @@ try {
   `isMonth`, `monthOf`, `shiftMonth`, `salaryIn`, `accruedSalaries`, `ledgerEffect`.
 - Errors: `EmployeeError`, `isEmployeeError`, `employeeError`, `EMPLOYEE_REFUSAL_CODES`,
   `hasErrors`, `toFieldIssues`, `reviveEmployeeError`.
+- For an engine: `STAFF_FIELDS`, `SKILL_FIELDS` (the records' fields for `defineRecord`),
+  `staffAccountChannels(prefix?)`, `staffAccountOperations(prefix?, { rent? })` (the account's
+  channels and their access) and `staffStatementTemplate({ key, name?, person? })` (the printed
+  statement).
 - The bridge: `EMPLOYEE_API_METHODS`, `EMPLOYEE_WRITE_METHODS`, `createEmployeeClient`,
   `createEmployeeDispatcher`, `asEmployeeClient`, `EMPLOYEE_ERROR_REVIVERS`.
 
@@ -125,9 +135,16 @@ A card's skills are the whole set the form gives. A new skill, or one whose star
 renewal), ends after the skill's `validityMonths` unless an end is given. A change of the skills
 alone moves the card's `version`, so a second form that read the card before is refused.
 
+`staff.list` also takes `status` as one, several or `"all"`, `skills` (codes, every one of them
+held today), `anySkill` (skill ids, any of them on the card) and `sort` (`name`, `title`,
+`hiredOn`, `leftOn`, `status`) with `direction`.
+
+For an engine: `staffRecord`, `skillRecord` ([Records](#records)), `createStaffAccount`,
+`staffAccountOps` ([Staff account](#staff-account)).
+
 Also: `createStaffResolver(service.staff)`, `migrateEmployeeSchema`, `employeeSchemaVersion`,
 `EMPLOYEE_MODULE` (for `engine-kit`, after `party`), `EMPLOYEE_SCHEMA_SQL` (step 1),
-`EMPLOYEE_LEDGER_SQL` (step 2), `EMPLOYEE_LEDGER_ADJUSTMENT_SQL` (step 3), `EMPLOYEE_SCHEMA_STEPS`, `EMPLOYEE_SCHEMA_VERSION`, `EMPLOYEE_TABLES` and `seedSkillId` (the
+`EMPLOYEE_LEDGER_SQL` (step 2), `EMPLOYEE_LEDGER_ADJUSTMENT_SQL` (step 3), `EMPLOYEE_LEDGER_RENT_SQL` (step 4), `EMPLOYEE_SCHEMA_STEPS`, `EMPLOYEE_SCHEMA_VERSION`, `EMPLOYEE_TABLES` and `seedSkillId` (the
 fixed id `skills.ensure` gives a code, the same in every file).
 
 ### Testing (`@handijitcom/domain-employee/testing`)
@@ -138,7 +155,7 @@ fixed id `skills.ensure` gives a code, the same in every file).
 
 Each staff member has one account (tek hesap) in kuruş. No payroll, SGK or gross-to-net is
 worked out; cash (Kasa) movements are the engine's, and an entry only keeps the id of its own
-(`cashMovementId`).
+(`cashMovementId`): the [staff account](#staff-account) posts both together.
 
 - **Salary:** `ledger.setSalary({ staffId, validFrom: "YYYY-MM", amount, note?, version? })` sets
   the monthly net salary from a month on. One live salary per staff member and month: the one
@@ -154,17 +171,21 @@ paymentMethod?, sourceType?, sourceId?, cashMovementId? })`; `month` (the month 
   `ledger.update({ id, version, kind?, date?, month?, amount?, description?, expenseType?,
 paymentMethod?, cashMovementId? })` (the staff member and the source stay; a month that followed
   the date follows a new date; the merged entry is checked again for its kind),
-  `ledger.remove(id, version)` (to the bin), `ledger.get(id)`, and `ledger.entries({ staffId?,
+  `ledger.remove(id, version)` (to the bin), `ledger.get(id)`, `ledger.bySource(sourceType,
+sourceId)` (the live entry a record posted, or null), and `ledger.entries({ staffId?,
 kind?, from?, to?, search?, limit?, offset? })`, the history newest first (`{ rows, total }`).
 
-| Kind               | Turkish                   | What the person is owed | Needs                          |
-| ------------------ | ------------------------- | ----------------------- | ------------------------------ |
-| `commission`       | Usta primi                | + (entitlement)         |                                |
-| `own_expense`      | Personelin yaptığı masraf | + (entitlement)         | `expenseType`                  |
-| `business_expense` | Personel gideri           | none: a staff cost only | `expenseType`, `paymentMethod` |
-| `advance`          | Avans / ara ödeme         | − (paid)                | `paymentMethod`                |
-| `salary_payment`   | Maaş ödemesi              | − (paid)                | `paymentMethod`                |
-| `adjustment`       | Düzeltme                  | ± its signed amount     | `description`                  |
+| Kind               | Turkish               | What the person is owed | Needs                          |
+| ------------------ | --------------------- | ----------------------- | ------------------------------ |
+| `commission`       | Usta primi            | + (entitlement)         |                                |
+| `tip`              | Bahşiş                | + (entitlement)         |                                |
+| `own_expense`      | Kendi cebinden masraf | + (entitlement)         | `expenseType`                  |
+| `business_expense` | İşletme masrafı       | none: a staff cost only | `expenseType`, `paymentMethod` |
+| `advance`          | Avans / ara ödeme     | − (paid)                | `paymentMethod`                |
+| `salary_payment`   | Maaş ödemesi          | − (paid)                | `paymentMethod`                |
+| `rent_charge`      | Koltuk kirası         | − (the rent due)        |                                |
+| `rent_payment`     | Kira tahsilatı        | + (the rent paid in)    | `paymentMethod`                |
+| `adjustment`       | Düzeltme              | ± its signed amount     | `description`                  |
 
 Amounts are above 0, except an adjustment's, which is signed and never 0 (a prorated month, an
 opening balance). `expenseType` is `meal` (Yemek), `travel` (Yol), `social_security` (SGK primi),
@@ -172,14 +193,15 @@ opening balance). `expenseType` is `meal` (Yemek), `travel` (Yol), `social_secur
 (Havale, Banka). A kind that does not take one of them stores none (`""`, null).
 
 - `ledger.balance({ staffId, month? })`: from the start up to `month` (default this month):
-  `{ salary, commission, ownExpenses, adjustments, entitlement, paid, remaining,
-businessExpenses }`, where `entitlement = salary + commission + ownExpenses + adjustments` and
-  `remaining` (kalan alacak) = `entitlement - paid`.
+  `{ salary, commission, tips, ownExpenses, adjustments, entitlement, paid, rentCharged, rentPaid,
+remaining, businessExpenses }`, where `entitlement = salary + commission + tips + ownExpenses +
+adjustments` and `remaining` (kalan alacak) = `entitlement - rentCharged + rentPaid - paid`;
+  below 0 the person owes the business.
 - `ledger.months({ staffId, from, to })`: one row per month (at most 240) with that month's
   amounts and `remaining`, what is left at the month's end.
 - `ledger.summary({ status?, search?, month? })`: one row per live card (default `active`), by
-  name: `{ staffId, name, monthlySalary, adjustments, entitlement, paid, remaining,
-businessExpenses }`.
+  name: `{ staffId, name, monthlySalary, tips, adjustments, entitlement, paid, rentCharged,
+rentPaid, remaining, businessExpenses }`.
 
 ```ts
 employee.ledger.setSalary({
@@ -197,6 +219,112 @@ employee.ledger.record({
 employee.ledger.balance({ staffId: card.id, month: "2026-11" }).remaining; // 5_500_000
 ```
 
+## Records
+
+`staffRecord` and `skillRecord` are `engine-kit` `RecordService`s: what `serviceRecordOps` serves
+an engine's Personel and Uzmanlık definitions with (list, get, save, remove, import and its undo).
+
+```ts
+const staff = staffRecord(data, employee, {
+  contacts: party.contacts,
+  planning: staffResources(data, scheduling, {
+    subjectType: "employee.staff",
+  }),
+});
+```
+
+- A save changes only the fields it gives. The number, the unit, the skills' own details, the
+  linked user and whatever else the form does not have stay as they are.
+- `active` off marks a person as having left (today, unless `left_on` is given) and on brings them
+  back; a suspended card stays suspended until the field changes. A person who left is kept.
+- `planning` (`find`, `save`; `domain-scheduling`'s `staffResources` fits it) puts a person in the
+  plan with `is_planned` and carries a new name there. Without it the field is not read or written.
+- `extra` (`read`, `save`, `undoInsert`) keeps an engine's own fields in a table of its own, in the
+  same transaction.
+- Undoing an added card removes it with its contact, and is refused (`staffInUse`) once it has a
+  salary or an entry.
+- `skillRecord(service, { all? })` lists the skills in use; the `active` filter or `all` asks for
+  the others.
+
+## Staff account
+
+`createStaffAccount(data, service, { money, contacts, planning?, timeZone?, texts? })` is the
+person's account as an engine shows it. An entry and its money are written in one transaction.
+How the money moves is the engine's: `money.post(movement)` gets the direction, the payment
+method, the amount and the entry's id and answers the movement's id (a UUID); a throw (no open till) undoes
+the entry. `money.reverse(id, { reason })` takes it back.
+
+```ts
+const account = createStaffAccount(data, employee, {
+  contacts: party.contacts,
+  money: {
+    post: (movement) => treasuryMovement(movement),
+    reverse: (id, { reason }) => takeBack(id, reason),
+  },
+});
+const veli = account.hire({
+  name: "Veli Kaya",
+  hiredOn: "2026-12-01",
+  salary: 3_000_000,
+  isPlanned: false,
+});
+account.pay({
+  staffId: veli,
+  kind: "advance",
+  amount: 500_000,
+  date: "2026-12-10",
+  method: "cash",
+});
+account.post({
+  staffId: veli,
+  kind: "tip",
+  amount: 40_000,
+  date: "2026-12-11",
+  sourceType: "salon.tip",
+  sourceId: "receipt-1",
+});
+account.person(veli, "2026-12").figures.remaining; // 2_540_000
+```
+
+- Read: `summary({ month?, status?, search? })`, `person(staffId, month?)`,
+  `ledger(staffId, month?)` (each movement with what is left after it) and
+  `statement(staffId, month?)`, what `staffStatementTemplate` prints.
+- By hand: `hire`, `pay` (advance or salary), `expense` (paid by the business or by the person),
+  `adjust`, `receiveRent`, `removeEntry`. An entry an engine's record posted is not removed by hand
+  (`postedEntry`, `commissionEntry`).
+- By the engine: `post` (one live entry per source), `postOnce` (null when it is already posted),
+  `unpost(sourceType, sourceId)`, `postCommission({ periodId, label, endsOn, lines })`. A tip
+  collected at the till is a `tip`, a period's chair rent a `rent_charge`.
+- `staffAccountOps(world, service, account, { module?, channel?, rent?, texts? })` answers the
+  channels of `staffAccountChannels` (default prefix `personnel`); `rent` adds the rent payment's.
+
+## Screens
+
+`/react` draws them over the program's bridge; `StaffProvider` gives the bridge, the word for a
+person ("Usta", "Uzman", "Eğitmen"), the channels and the wording.
+
+```tsx
+import {
+  StaffAccountsPage,
+  StaffProvider,
+} from "@handijitcom/domain-employee/react";
+
+<StaffProvider call={call} person="Uzman" people="Uzmanlar" hasRent>
+  <StaffAccountsPage onOpen={(staffId) => navigate(`/personel/${staffId}`)} />
+</StaffProvider>;
+```
+
+- Ayarlar › Personel: `StaffSettings` and its dialog `StaffDialog`.
+- The month's list: `StaffAccountsPage({ onOpen, tab?, onTabChange?, moreActions? })`.
+- A person's page: `useStaffAccount(staffId)` reads it; `StaffAccountTab` (the figures and the
+  movements) and `StaffSalariesCard` draw it. The commission tab is `domain-commission`'s.
+- Dialogs: `NewStaffDialog`, `StaffPaymentDialog` (suggests what is left), `StaffExpenseDialog`,
+  `StaffAdjustDialog`, `StaffRentDialog`, `StaffSalaryDialog`. Each asks for the person unless
+  `staffId` is given.
+- `StaffProvider`: `call(channel, input)`, `person`, `people`, `recordChannel`
+  (`staff.employee`), `accountChannel` (`personnel`), `hasPlanning` (default true), `hasRent`
+  (default false), `timeZone`, `now`, `texts` (over `STAFF_SCREEN_TEXTS`).
+
 ## Tables
 
 `employee_department`, `employee_skill`, `employee_staff`, `employee_staff_skill` and
@@ -204,20 +332,20 @@ employee.ledger.balance({ staffId: card.id, month: "2026-11" }).remaining; // 5_
 ledger's `employee_salary` (`staff_id`, `valid_from` `YYYY-MM`, `amount` kuruş, `note`) and
 `employee_ledger_entry` (`staff_id`, `kind`, `date`, `month`, `amount` kuruş, `description`,
 `expense_type`, `payment_method`, `source_type`, `source_id`, `cash_movement_id`, `search`) in step
-2, rebuilt in step 3 with the adjustment's checks and the two new columns (version in
-`employee_schema`). Codes are unique among live rows through `code_key`; names are listed by
+2, rebuilt in step 3 with the adjustment's checks and the expense and payment columns, and in step
+4 with the tip and rent kinds (version in `employee_schema`). Codes are unique among live rows through `code_key`; names are listed by
 `name_sort` (`sortKeyTr`). `employee_staff.contact_id` references `party_contact`.
 
 ## Errors
 
 An `EmployeeError` carries an ORTAK §10 `code` and the refusal in `details.reason`:
 
-| Code        | Reasons                                                                                                                                                |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `INVALID`   | `invalid` (with `fields`), `departmentCycle`, `departmentUnderTeam`, `teamNotTeam`                                                                     |
-| `NOT_FOUND` | `staffNotFound`, `departmentNotFound`, `skillNotFound`, `teamMemberNotFound`, `contactUnknown`, `userUnknown`, `salaryNotFound`, `ledgerEntryNotFound` |
-| `CONFLICT`  | `contactHasStaff`, `staffCodeTaken`, `userTaken`, `departmentCodeTaken`, `skillCodeTaken`, `teamMemberExists`, `salaryExists`, `ledgerSourceTaken`     |
-| `BLOCKED`   | `departmentHasChildren`, `departmentHasStaff`, `departmentHasMembers`, `departmentKindLocked`, `skillInUse`                                            |
+| Code        | Reasons                                                                                                                                                     |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `INVALID`   | `invalid` (with `fields`), `departmentCycle`, `departmentUnderTeam`, `teamNotTeam`                                                                          |
+| `NOT_FOUND` | `staffNotFound`, `departmentNotFound`, `skillNotFound`, `teamMemberNotFound`, `contactUnknown`, `userUnknown`, `salaryNotFound`, `ledgerEntryNotFound`      |
+| `CONFLICT`  | `contactHasStaff`, `staffCodeTaken`, `userTaken`, `departmentCodeTaken`, `skillCodeTaken`, `teamMemberExists`, `salaryExists`, `ledgerSourceTaken`          |
+| `BLOCKED`   | `departmentHasChildren`, `departmentHasStaff`, `departmentHasMembers`, `departmentKindLocked`, `skillInUse`, `staffInUse`, `commissionEntry`, `postedEntry` |
 
 A stale `version` is `@handijitcom/data`'s `VERSION_CONFLICT`.
 

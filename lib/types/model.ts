@@ -228,27 +228,36 @@ type StaffInput =
   | (StaffFields & { id?: null; version?: undefined; contactId: string })
   | (StaffFields & { id: string; version: number });
 
+/** What the staff list is sorted by (the name breaks a tie). */
+type StaffSort = "name" | "title" | "hiredOn" | "leftOn" | "status";
+
 /** What `staff.list` filters on. */
 type StaffQuery = {
   /** Words matched against name, code and title (Turkish-folded, word starts). */
   search?: string;
-  /** Default `active`; `all` for every status. */
-  status?: StaffStatus | "all";
+  /** Default `active`; several, or `all` for every status. */
+  status?: StaffStatus | readonly StaffStatus[] | "all";
   /** The unit and every unit under it. */
   departmentId?: string;
   /** Only those in this team (a unit of kind `team`). */
   teamId?: string;
   /** Only those with every one of these skills (codes) valid on `validOn`. */
   skills?: readonly string[];
+  /** Only those with any of these skills (ids) on their card, valid now or not. */
+  anySkill?: readonly string[];
   /** The day the skills must be valid on; default today in the company's time zone. */
   validOn?: string;
   employmentType?: EmploymentType;
+  /** Default `name`; Turkish alphabetical order, a row without a value last. */
+  sort?: StaffSort;
+  /** Default `asc`. */
+  direction?: "asc" | "desc";
   offset?: number;
   /** Default 50, at most 500. */
   limit?: number;
 };
 
-/** A page of the staff list, in Turkish alphabetical order of names. */
+/** A page of the staff list. */
 type StaffList = { rows: StaffRow[]; total: number };
 
 /**
@@ -373,7 +382,7 @@ type LedgerEntry = RecordMeta & {
   description: string;
   /** What an expense was for (`own_expense`, `business_expense`); empty for the other kinds. */
   expenseType: ExpenseType | "";
-  /** How the business paid (`advance`, `salary_payment`, `business_expense`), or null. */
+  /** How the money moved (the kinds of `PAYMENT_METHOD_KINDS`), or null. */
   paymentMethod: PaymentMethod | null;
   /** The engine's record that posted it (a commission period), or null. */
   sourceType: string | null;
@@ -397,8 +406,8 @@ type LedgerEntryInput = {
   /** Required for `own_expense` and `business_expense`; dropped for the other kinds. */
   expenseType?: ExpenseType | "" | null;
   /**
-   * Required for `advance`, `salary_payment` and `business_expense`; dropped for the other
-   * kinds.
+   * Required for `advance`, `salary_payment`, `business_expense` and `rent_payment`; dropped
+   * for the other kinds.
    */
   paymentMethod?: PaymentMethod | null;
   /**
@@ -448,18 +457,24 @@ type LedgerEntryQuery = {
 type LedgerEntryList = { rows: LedgerEntry[]; total: number };
 
 /**
- * A staff member's account in kuruş: `entitlement` = `salary` + `commission` + `ownExpenses` +
- * `adjustments`, `remaining` (kalan alacak) = `entitlement` - `paid` (negative when paid ahead).
+ * A staff member's account in kuruş: `entitlement` = `salary` + `commission` + `tips` +
+ * `ownExpenses` + `adjustments`, `remaining` (kalan alacak) = `entitlement` - `rentCharged` +
+ * `rentPaid` - `paid` (negative when paid ahead, or when rent is owed).
  * `businessExpenses` is the staff cost the business paid for the person, outside the balance.
  */
 type LedgerTotals = {
   /** The salary accrued for the months worked. */
   salary: number;
   commission: number;
+  /** The tips the business took in for the person. */
+  tips: number;
   ownExpenses: number;
   /** The signed sum of the adjustments (corrections, prorations, opening balances). */
   adjustments: number;
   entitlement: number;
+  /** The rent of the person's place, and what they paid in of it. */
+  rentCharged: number;
+  rentPaid: number;
   /** Advances, partial payments and salary payments. */
   paid: number;
   remaining: number;
@@ -563,6 +578,7 @@ export type {
   StaffRow,
   StaffSkill,
   StaffSkillInput,
+  StaffSort,
   StaffStatus,
   TeamMember,
   TeamMemberInput,

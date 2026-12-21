@@ -95,6 +95,9 @@ describe("the owner's scenario", () => {
       salary: tl(60000),
       commission: tl(1500),
       ownExpenses: tl(250),
+      tips: 0,
+      rentCharged: 0,
+      rentPaid: 0,
       adjustments: 0,
       entitlement: tl(61750),
       paid: tl(30000),
@@ -116,6 +119,9 @@ describe("the owner's scenario", () => {
         salary: 0,
         commission: 0,
         ownExpenses: 0,
+        tips: 0,
+        rentCharged: 0,
+        rentPaid: 0,
         adjustments: 0,
         entitlement: 0,
         paid: 0,
@@ -127,6 +133,9 @@ describe("the owner's scenario", () => {
         salary: tl(30000),
         commission: 0,
         ownExpenses: 0,
+        tips: 0,
+        rentCharged: 0,
+        rentPaid: 0,
         adjustments: 0,
         entitlement: tl(30000),
         paid: tl(25000),
@@ -138,6 +147,9 @@ describe("the owner's scenario", () => {
         salary: tl(30000),
         commission: tl(1500),
         ownExpenses: tl(250),
+        tips: 0,
+        rentCharged: 0,
+        rentPaid: 0,
         adjustments: 0,
         entitlement: tl(31750),
         paid: tl(5000),
@@ -149,6 +161,9 @@ describe("the owner's scenario", () => {
         salary: tl(30000),
         commission: 0,
         ownExpenses: 0,
+        tips: 0,
+        rentCharged: 0,
+        rentPaid: 0,
         adjustments: 0,
         entitlement: tl(30000),
         paid: 0,
@@ -167,6 +182,9 @@ describe("the owner's scenario", () => {
         staffId: ali.id,
         name: "Ali Yılmaz",
         monthlySalary: tl(30000),
+        tips: 0,
+        rentCharged: 0,
+        rentPaid: 0,
         adjustments: 0,
         entitlement: tl(61750),
         paid: tl(30000),
@@ -715,6 +733,9 @@ describe("ledger totals", () => {
       staffId: zeki.id,
       name: "Zeki Acar",
       monthlySalary: null,
+      tips: 0,
+      rentCharged: 0,
+      rentPaid: 0,
       adjustments: 0,
       entitlement: 50,
       paid: 0,
@@ -771,6 +792,9 @@ describe("adjustments, expense types and payment methods", () => {
       salary: tl(30000),
       commission: 0,
       ownExpenses: 0,
+      tips: 0,
+      rentCharged: 0,
+      rentPaid: 0,
       adjustments: -tl(13000),
       entitlement: tl(17000),
       paid: 0,
@@ -786,6 +810,9 @@ describe("adjustments, expense types and payment methods", () => {
       [-tl(15000), tl(17000)],
     ]);
     expect(ledger.summary()[0]).toMatchObject({
+      tips: 0,
+      rentCharged: 0,
+      rentPaid: 0,
       adjustments: -tl(13000),
       entitlement: tl(17000),
       remaining: tl(17000),
@@ -887,5 +914,66 @@ describe("adjustments, expense types and payment methods", () => {
       expenseType: "",
     });
     expect(ledger.balance({ staffId: ali.id }).adjustments).toBe(-5);
+  });
+});
+
+describe("tips and rent", () => {
+  test("a tip is owed, rent charged is taken off and rent paid is given back", () => {
+    const { ledger, ali } = withAli();
+    const on = { staffId: ali.id, date: "2026-11-05" };
+    expect(
+      ledger.record({ ...on, kind: "tip", amount: tl(400) })
+    ).toMatchObject({ effect: tl(400), paymentMethod: null });
+    ledger.record({
+      ...on,
+      kind: "rent_charge",
+      amount: tl(8000),
+      sourceType: "salon.rent_charge",
+      sourceId: "2026-11",
+    });
+    const paid = { ...on, kind: "rent_payment" as const, amount: tl(1000) };
+    expect(refusal(() => ledger.record(paid)).fields).toEqual([
+      "paymentMethod",
+    ]);
+    expect(ledger.record({ ...paid, paymentMethod: "cash" }).effect).toBe(
+      tl(1000)
+    );
+    expect(ledger.balance({ staffId: ali.id })).toMatchObject({
+      tips: tl(400),
+      entitlement: tl(400),
+      rentCharged: tl(8000),
+      rentPaid: tl(1000),
+      paid: 0,
+      remaining: -tl(6600),
+    });
+    expect(ledger.summary()[0]).toMatchObject({
+      tips: tl(400),
+      rentCharged: tl(8000),
+      rentPaid: tl(1000),
+      remaining: -tl(6600),
+    });
+    expect(
+      refusal(() => ledger.record({ ...on, kind: "rent_charge", amount: -5 }))
+        .fields
+    ).toEqual(["amount"]);
+  });
+
+  test("bySource finds the live entry a record posted", () => {
+    const { ledger, ali } = withAli();
+    const entry = ledger.record({
+      staffId: ali.id,
+      kind: "tip",
+      date: "2026-11-05",
+      amount: 100,
+      sourceType: "salon.tip",
+      sourceId: "t1",
+    });
+    expect(ledger.bySource("salon.tip", "t1")).toEqual(entry);
+    expect(ledger.bySource("salon.tip", "t2")).toBeNull();
+    ledger.remove(entry.id, entry.version);
+    expect(ledger.bySource("salon.tip", "t1")).toBeNull();
+    expect(() => ledger.bySource("salon.tip", undefined as never)).toThrow(
+      TypeError
+    );
   });
 });

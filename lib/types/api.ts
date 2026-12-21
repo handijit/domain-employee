@@ -108,8 +108,9 @@ type QualificationApi = {
 /**
  * A staff member's ledger (tek hesap): the monthly net salary, the commission the engine
  * posts, the person's own job expenses, the business's spending for them, advances and salary
- * payments, and signed adjustments; what the person is owed and what is left. Cash movements are the engine's: an entry
- * only keeps the id of its own.
+ * payments, signed adjustments, tips the business took in and the rent of a place; what the
+ * person is owed and what is left. Cash movements are the engine's: an entry only keeps the id
+ * of its own (`createStaffAccount` posts them through its money port).
  */
 type LedgerApi = {
   /**
@@ -124,6 +125,8 @@ type LedgerApi = {
   record: (input: LedgerEntryInput) => LedgerEntry;
   /** The live entry, or null. */
   get: (id: string) => LedgerEntry | null;
+  /** The live entry an engine's record posted (a commission statement, a paid tip), or null. */
+  bySource: (sourceType: string, sourceId: string) => LedgerEntry | null;
   update: (input: LedgerEntryChange) => LedgerEntry;
   /** Moves an entry to the bin. */
   remove: (id: string, version: number) => void;

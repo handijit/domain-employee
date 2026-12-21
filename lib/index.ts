@@ -4,6 +4,10 @@
 // day rules of its own: `@handijitcom/date` does the day arithmetic, `@handijitcom/app-kit`
 // fills its texts and `@handijitcom/data` gives its error class and id checks.
 export {
+  staffAccountChannels,
+  staffAccountOperations,
+} from "./shared/account-channels";
+export {
   asEmployeeClient,
   createEmployeeClient,
   createEmployeeDispatcher,
@@ -42,6 +46,7 @@ export type {
   EmployeeRefusal,
   FieldErrors,
 } from "./shared/errors";
+export { SKILL_FIELDS, STAFF_FIELDS } from "./shared/record-fields";
 export {
   accruedSalaries,
   addMonths,
@@ -56,6 +61,11 @@ export {
   validityOf,
 } from "./shared/rules";
 export type { Employment, SalaryStep, ValidityInput } from "./shared/rules";
+export { staffStatementTemplate } from "./shared/statement-template";
+export type {
+  StaffStatementTemplate,
+  StaffStatementTemplateOptions,
+} from "./shared/statement-template";
 export { EMPLOYEE_TEXTS } from "./shared/texts";
 export type { EmployeeTextOverrides, EmployeeTexts } from "./shared/texts";
 export {
@@ -77,6 +87,25 @@ export type {
   CheckedStaffSkill,
   LedgerEntryShape,
 } from "./shared/validation";
+export type {
+  StaffAccount,
+  StaffAccountAction,
+  StaffAccountRow,
+  StaffAccountStatus,
+  StaffAccountSummary,
+  StaffAccountView,
+  StaffAdjustInput,
+  StaffCommissionPosting,
+  StaffExpenseInput,
+  StaffFigures,
+  StaffHireInput,
+  StaffMovement,
+  StaffPayInput,
+  StaffPerson,
+  StaffPostInput,
+  StaffRentInput,
+  StaffStatement,
+} from "./types/account";
 export type {
   DepartmentApi,
   EmployeeApi,
@@ -135,6 +164,7 @@ export type {
   StaffRow,
   StaffSkill,
   StaffSkillInput,
+  StaffSort,
   StaffStatus,
   TeamMember,
   TeamMemberInput,

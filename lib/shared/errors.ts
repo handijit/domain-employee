@@ -18,7 +18,7 @@ import type { EmployeeTexts } from "./texts";
  * - `CONFLICT`: a code, a contact, a user or a team place another live record already holds; a
  *   salary already set from that month; a source (the engine's record) already posted.
  * - `BLOCKED`: something stands on the record (units, staff or members under a unit, cards
- *   holding a skill).
+ *   holding a skill, an account's entries, the record that posted an entry).
  *
  * `details.reason` names the refusal (`EmployeeRefusal`). A stale `version` is data's
  * `VERSION_CONFLICT`.
@@ -53,6 +53,9 @@ const EMPLOYEE_REFUSAL_CODES: Readonly<
   departmentHasMembers: "BLOCKED",
   departmentKindLocked: "BLOCKED",
   skillInUse: "BLOCKED",
+  staffInUse: "BLOCKED",
+  commissionEntry: "BLOCKED",
+  postedEntry: "BLOCKED",
 });
 
 /** The field errors of a form: field name to the sentence shown under it. */

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 
 import {
@@ -15,6 +16,7 @@ import {
   createEmployeeService,
   createStaffResolver,
   EMPLOYEE_LEDGER_ADJUSTMENT_SQL,
+  EMPLOYEE_LEDGER_RENT_SQL,
   EMPLOYEE_LEDGER_SQL,
   EMPLOYEE_MODULE,
   EMPLOYEE_SCHEMA_SQL,
@@ -24,23 +26,24 @@ import {
   employeeSchemaVersion,
   migrateEmployeeSchema,
 } from "../../lib/sqlite";
-import { openDb, openService } from "../support/db";
+import { NOW, openDb, openService } from "../support/db";
 
 describe("schema", () => {
-  test("three steps, idempotent, versioned in employee_schema", () => {
+  test("four steps, idempotent, versioned in employee_schema", () => {
     const db = new DatabaseSync(":memory:");
     migrateDataTables(db);
     migratePartySchema(db);
     expect(employeeSchemaVersion(db)).toBe(0);
-    expect(migrateEmployeeSchema(db)).toEqual({ from: 0, to: 3 });
+    expect(migrateEmployeeSchema(db)).toEqual({ from: 0, to: 4 });
     expect(
       migrateEmployeeSchema(db, { transaction: (work) => work() })
-    ).toEqual({ from: 3, to: 3 });
+    ).toEqual({ from: 4, to: 4 });
     expect(employeeSchemaVersion(db)).toBe(EMPLOYEE_SCHEMA_VERSION);
     expect(EMPLOYEE_SCHEMA_STEPS).toEqual([
       EMPLOYEE_SCHEMA_SQL,
       EMPLOYEE_LEDGER_SQL,
       EMPLOYEE_LEDGER_ADJUSTMENT_SQL,
+      EMPLOYEE_LEDGER_RENT_SQL,
     ]);
   });
 
@@ -50,11 +53,53 @@ describe("schema", () => {
     migratePartySchema(db);
     migrateModule(db, { name: "employee", steps: [EMPLOYEE_SCHEMA_SQL] });
     expect(employeeSchemaVersion(db)).toBe(1);
-    expect(migrateEmployeeSchema(db)).toEqual({ from: 1, to: 3 });
+    expect(migrateEmployeeSchema(db)).toEqual({ from: 1, to: 4 });
     expect(() =>
       db.exec(`INSERT INTO employee_ledger_entry (id, created_at, updated_at, staff_id, kind, date, month, amount)
                VALUES ('0193a3c4-7e21-7a3b-9c4d-000000000001', 'x', 'x', 's', 'bonus', '2026-11-01', '2026-11', 1)`)
     ).toThrow(/CHECK/);
+  });
+
+  test("a file of the published 1.4.3 keeps every row, entry and balance", () => {
+    const fixture = (name: string): string =>
+      readFileSync(new URL(`../fixtures/${name}`, import.meta.url), "utf8");
+    const before = JSON.parse(fixture("employee-1.4.3.json")) as {
+      entries: unknown;
+      summary: object[];
+      months: Record<string, object[]>;
+      removed: number;
+    };
+    const db = new DatabaseSync(":memory:");
+    db.exec(fixture("employee-1.4.3.sql"));
+    db.exec("PRAGMA foreign_keys = ON");
+    const read = () =>
+      db.prepare("SELECT * FROM employee_ledger_entry ORDER BY id").all();
+    const rows = read();
+    expect(migrateEmployeeSchema(db)).toEqual({ from: 3, to: 4 });
+    expect(read()).toEqual(rows);
+    expect(rows.filter((row) => row.deleted_at !== null)).toHaveLength(
+      before.removed
+    );
+    expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+
+    const data = createDataContext(db, { now: () => NOW });
+    const { ledger } = createEmployeeService(data, {
+      contacts: createPartyStore(data).contacts,
+    });
+    const none = { tips: 0, rentCharged: 0, rentPaid: 0 };
+    expect(ledger.entries({ limit: 500 })).toEqual(before.entries);
+    expect(ledger.summary({ status: "all" })).toEqual(
+      before.summary.map((row) => ({ ...row, ...none }))
+    );
+    for (const [staffId, months] of Object.entries(before.months))
+      expect(
+        ledger.months({ staffId, from: "2026-08", to: "2026-11" })
+      ).toEqual(months.map((month) => ({ ...month, ...none })));
+    const [staffId] = Object.keys(before.months) as [string];
+    expect(
+      ledger.record({ staffId, kind: "tip", date: "2026-11-12", amount: 1 })
+        .kind
+    ).toBe("tip");
   });
 
   test("step 3 copies the ledger's rows and checks the adjustment's rules", () => {
@@ -84,7 +129,7 @@ describe("schema", () => {
              VALUES ('0193a3c4-7e21-7a3b-9c4d-000000000001', 3, 'c', 'u', 'd', ?, 'advance',
                      '2026-11-05', '2026-11', 500, 'Avans', 'src', 'p1', 'cm', 'avans')`
     ).run(staff.id);
-    expect(migrateEmployeeSchema(db)).toEqual({ from: 2, to: 3 });
+    expect(migrateEmployeeSchema(db)).toEqual({ from: 2, to: 4 });
     expect(db.prepare("SELECT * FROM employee_ledger_entry").all()).toEqual([
       {
         id: "0193a3c4-7e21-7a3b-9c4d-000000000001",

@@ -6,6 +6,37 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-22
+
+### Added
+
+- `staffRecord` and `skillRecord` (`/sqlite`), with `STAFF_FIELDS` and `SKILL_FIELDS`: the staff
+  and the skills as `engine-kit` record services. A save changes only the fields it gives, a
+  suspended card stays suspended, the list sorts by each column, and an added card can be undone.
+- `createStaffAccount` and `staffAccountOps` (`/sqlite`), with `staffAccountChannels`,
+  `staffAccountOperations` and `staffStatementTemplate`: a person's account as an engine shows it
+  (salary, advance, expenses, correction, payments, what is left, the month's view, the
+  statement). Money moves through a port (`StaffMoneyPort`); the package knows no till.
+- The ledger kinds `tip` (Bahşiş, owed), `rent_charge` (Koltuk kirası, taken off) and
+  `rent_payment` (Kira tahsilatı, given back, with a payment method), and `tips`, `rentCharged`
+  and `rentPaid` in the totals, the months and the summary. Schema step 4 rebuilds the ledger table
+  with them; every row and every balance stays.
+- `ledger.bySource(sourceType, sourceId)`.
+- `staff.list` takes several `status` values, `anySkill`, `sort` and `direction`.
+- The entry `/react`: `StaffProvider`, Ayarlar › Personel (`StaffSettings`, `StaffDialog`), the
+  account list and tab (`StaffAccountsPage`, `useStaffAccount`, `StaffAccountTab`,
+  `StaffSalariesCard`) and the dialogs of a new person, a payment, an expense, a correction, a
+  rent and a salary.
+- The refusals `staffInUse`, `commissionEntry` and `postedEntry` (`BLOCKED`).
+
+### Changed
+
+- The ledger's words for expenses: `own_expense` is "Kendi cebinden masraf", `business_expense`
+  "İşletme masrafı".
+- Peers: `@handijitcom/engine-kit` `^2.1.0` is new, `@handijitcom/data` is `^2.6.1` and
+  `@handijitcom/app-kit` `^7.0.0`, which `engine-kit` 2 stands on. `react` and `@handijitcom/ui`
+  are optional, for `/react`.
+
 ## [1.4.3] - 2026-12-19
 
 ### Changed

@@ -223,11 +223,51 @@ DROP TABLE employee_ledger_entry;
 ALTER TABLE employee_ledger_entry_next RENAME TO employee_ledger_entry;
 ${LEDGER_ENTRY_INDEXES}`;
 
+/**
+ * Step 4: `employee_ledger_entry` rebuilt with its rows copied as they are, for three more
+ * kinds: `tip` (a tip the business took in for the person), `rent_charge` (the rent of their
+ * place for a period) and `rent_payment` (rent they paid in, which has a payment method).
+ */
+const EMPLOYEE_LEDGER_RENT_SQL = `
+CREATE TABLE employee_ledger_entry_next (
+  ${COMMON_COLUMNS_SQL},
+  staff_id TEXT NOT NULL REFERENCES employee_staff (id),
+  kind TEXT NOT NULL CHECK (kind IN
+    ('commission', 'own_expense', 'business_expense', 'advance', 'salary_payment', 'adjustment',
+     'tip', 'rent_charge', 'rent_payment')),
+  date TEXT NOT NULL CHECK (length(date) = 10),
+  month TEXT NOT NULL CHECK (length(month) = 7),
+  amount INTEGER NOT NULL CHECK (amount <> 0 AND (amount > 0 OR kind = 'adjustment')),
+  description TEXT NOT NULL DEFAULT '',
+  expense_type TEXT NOT NULL DEFAULT ''
+    CHECK (expense_type IN ('', 'meal', 'travel', 'social_security', 'job', 'other')),
+  payment_method TEXT CHECK (payment_method IN ('cash', 'transfer')),
+  source_type TEXT,
+  source_id TEXT,
+  cash_movement_id TEXT,
+  ${SEARCH_COLUMN_SQL},
+  CHECK ((source_type IS NULL) = (source_id IS NULL)),
+  CHECK (kind <> 'adjustment' OR description <> ''),
+  CHECK (expense_type = '' OR kind IN ('own_expense', 'business_expense')),
+  CHECK (payment_method IS NULL
+    OR kind IN ('advance', 'salary_payment', 'business_expense', 'rent_payment'))
+);
+INSERT INTO employee_ledger_entry_next
+  (id, version, created_at, updated_at, deleted_at, staff_id, kind, date, month, amount,
+   description, expense_type, payment_method, source_type, source_id, cash_movement_id, search)
+SELECT id, version, created_at, updated_at, deleted_at, staff_id, kind, date, month, amount,
+       description, expense_type, payment_method, source_type, source_id, cash_movement_id, search
+  FROM employee_ledger_entry;
+DROP TABLE employee_ledger_entry;
+ALTER TABLE employee_ledger_entry_next RENAME TO employee_ledger_entry;
+${LEDGER_ENTRY_INDEXES}`;
+
 /** The steps, in order: step `n` takes the tables from version `n - 1` to `n`. */
 const EMPLOYEE_SCHEMA_STEPS: readonly ModuleStep[] = Object.freeze([
   EMPLOYEE_SCHEMA_SQL,
   EMPLOYEE_LEDGER_SQL,
   EMPLOYEE_LEDGER_ADJUSTMENT_SQL,
+  EMPLOYEE_LEDGER_RENT_SQL,
 ]);
 
 /** The version this package's service expects. */
@@ -276,6 +316,7 @@ const employeeSchemaVersion = (db: SqlConnection): number =>
 
 export {
   EMPLOYEE_LEDGER_ADJUSTMENT_SQL,
+  EMPLOYEE_LEDGER_RENT_SQL,
   EMPLOYEE_LEDGER_SQL,
   EMPLOYEE_MODULE,
   EMPLOYEE_SCHEMA_SQL,

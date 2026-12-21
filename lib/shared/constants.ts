@@ -63,7 +63,10 @@ const VALIDITY_STATUSES = [
  * `business_expense` spending of the business for the person (meals, travel, SGK premium: a
  * staff cost that does not change what the person is owed), `advance` an advance or a partial
  * payment, `salary_payment` a salary payment, and `adjustment` a manual signed correction (a
- * prorated month, an opening balance) with its reason.
+ * prorated month, an opening balance) with its reason. For a workplace that rents out places
+ * and collects tips: `tip` a tip the business took in for the person (owed to them),
+ * `rent_charge` the rent of their place for a period (owed by them), and `rent_payment` rent
+ * they paid in.
  */
 const LEDGER_KINDS = [
   "commission",
@@ -72,6 +75,9 @@ const LEDGER_KINDS = [
   "advance",
   "salary_payment",
   "adjustment",
+  "tip",
+  "rent_charge",
+  "rent_payment",
 ] as const;
 
 /** What an expense was for: meals, travel, the SGK premium, the job itself, or something else. */
@@ -83,7 +89,7 @@ const EXPENSE_TYPES = [
   "other",
 ] as const;
 
-/** How a payment or a business expense was paid: in cash (Kasa) or by transfer (Banka). */
+/** How money moved for an entry: in cash (Kasa) or by transfer (Banka). */
 const PAYMENT_METHODS = ["cash", "transfer"] as const;
 
 /** The kinds of entry that name an expense type (and only these). */
@@ -92,17 +98,21 @@ const EXPENSE_TYPE_KINDS = Object.freeze([
   "business_expense",
 ] as const);
 
-/** The kinds of entry that name a payment method (and only these): money the business paid. */
+/**
+ * The kinds of entry that name a payment method (and only these): money the business paid, and
+ * the rent it took in (`rent_payment`).
+ */
 const PAYMENT_METHOD_KINDS = Object.freeze([
   "advance",
   "salary_payment",
   "business_expense",
+  "rent_payment",
 ] as const);
 
 /**
  * How an entry of each kind moves what the person is owed: `1` adds its amount (entitlement; an
- * adjustment's amount carries its own sign), `-1` takes it off (paid), `0` leaves it (a staff
- * cost only).
+ * adjustment's amount carries its own sign), `-1` takes it off (paid, or a rent charged), `0`
+ * leaves it (a staff cost only).
  */
 const LEDGER_EFFECTS = Object.freeze({
   commission: 1,
@@ -111,6 +121,9 @@ const LEDGER_EFFECTS = Object.freeze({
   advance: -1,
   salary_payment: -1,
   adjustment: 1,
+  tip: 1,
+  rent_charge: -1,
+  rent_payment: 1,
 } as const);
 
 /** A level of a staff member's skill: 1 (beginner) to 5 (master). */

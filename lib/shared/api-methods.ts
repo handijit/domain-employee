@@ -31,6 +31,7 @@ const EMPLOYEE_API_METHODS: readonly EmployeeMethod[] = Object.freeze([
   "qualifications.holds",
   "ledger.salaries",
   "ledger.get",
+  "ledger.bySource",
   "ledger.entries",
   "ledger.balance",
   "ledger.months",
