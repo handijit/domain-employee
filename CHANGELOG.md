@@ -6,6 +6,15 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-22
+
+### Added
+
+- `moveSubject(type, fromId, toId, reason?)`: when two cards become one, moves the staff card's
+  contact and the sources of ledger entries inside the merge's transaction (`SubjectMover`,
+  `SubjectMove`). When both contacts have a staff card the merge is refused (`contactHasStaff`),
+  and everything goes back: two people's wages never become one by a merge.
+
 ## [1.5.0] - 2026-12-22
 
 ### Added

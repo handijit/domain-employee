@@ -46,4 +46,5 @@ export type { MigrateEmployeeOptions } from "./sqlite/schema";
 export { createEmployeeService, createStaffResolver } from "./sqlite/service";
 export type { EmployeeService, StaffResolver } from "./sqlite/service";
 export { seedSkillId } from "./sqlite/skills";
+export type { SubjectMove, SubjectMover } from "./sqlite/subject-move";
 export { EMPLOYEE_TABLES } from "./sqlite/tables";

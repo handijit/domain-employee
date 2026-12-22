@@ -14,6 +14,8 @@ import { createQualifications } from "./qualifications";
 import { createSkills } from "./skills";
 import { createStaff } from "./staff";
 import { createTeams } from "./teams";
+import { createSubjectMover } from "./subject-move";
+import type { SubjectMover } from "./subject-move";
 
 /**
  * The staff business layer over the host's data context, where the database is (the data
@@ -41,13 +43,14 @@ const only = <Group extends keyof EmployeeApi>(
 const createEmployeeService = (
   data: DataContext,
   options: EmployeeServiceOptions
-): EmployeeService => {
+): EmployeeService & SubjectMover => {
   const context = createContext(data, options);
   const skills = createSkills(context);
   const departments = createDepartments(context);
   const qualifications = createQualifications(context);
   const staff = createStaff(context, skills, departments, qualifications);
   return {
+    ...createSubjectMover(context, staff),
     staff: only("staff", staff),
     departments: only("departments", departments),
     teams: only("teams", createTeams(context, departments, staff)),

@@ -29,6 +29,7 @@ scheduling resource, a work order line, a commission line) names a staff member 
 - [Screens](#screens)
 - [Tables](#tables)
 - [Errors](#errors)
+- [Merged cards](#merged-cards)
 - [Migrating from @handijit/domain-employee](#migrating-from-handijitdomain-employee)
 - [License](#license)
 
@@ -348,6 +349,27 @@ An `EmployeeError` carries an ORTAK §10 `code` and the refusal in `details.reas
 | `BLOCKED`   | `departmentHasChildren`, `departmentHasStaff`, `departmentHasMembers`, `departmentKindLocked`, `skillInUse`, `staffInUse`, `commissionEntry`, `postedEntry` |
 
 A stale `version` is `@handijitcom/data`'s `VERSION_CONFLICT`.
+
+## Merged cards
+
+When two cards become one, `moveSubject(type, fromId, toId, reason?)` moves the staff card's contact
+and the sources of ledger entries. Call it from domain-party's hooks, inside the merge's
+transaction; a merge refused later takes everything back.
+
+```ts
+const party = createPartyStore(data, {
+  onContactMerge: (from, to) => {
+    service.moveSubject("party.contact", from, to);
+  },
+  onAccountMerge: (from, to) => {
+    service.moveSubject("party.account", from, to);
+  },
+});
+```
+
+It answers `{ moved, merged }`; each moved row is journaled and keeps its version. When both
+contacts have a staff card the merge is refused (`contactHasStaff`), and everything goes back: two
+people's wages never become one by a merge.
 
 ## Migrating from @handijit/domain-employee
 
