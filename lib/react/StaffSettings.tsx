@@ -171,6 +171,7 @@ const StaffSettings = (): ReactElement => {
       <TableCard
         toolbar={
           <Button
+            type="button"
             variant={UIVariant.SECONDARY}
             onClick={() => {
               setEditing("new");

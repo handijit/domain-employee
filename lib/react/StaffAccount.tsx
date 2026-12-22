@@ -246,6 +246,7 @@ const StaffAccountTab = ({
               render: (row) =>
                 row.isRemovable ? (
                   <Button
+                    type="button"
                     variant={UIVariant.SECONDARY}
                     size={UISize.SMALL}
                     onClick={() => {
@@ -293,6 +294,7 @@ const StaffSalariesCard = ({
         title={t.title}
         toolbar={
           <Button
+            type="button"
             variant={UIVariant.SECONDARY}
             onClick={() => {
               setOpen(true);
