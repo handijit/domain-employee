@@ -75,6 +75,8 @@ describe("schema", () => {
     const read = () =>
       db.prepare("SELECT * FROM employee_ledger_entry ORDER BY id").all();
     const rows = read();
+    // As a program's chain does: data's own tables first.
+    migrateDataTables(db);
     expect(migrateEmployeeSchema(db)).toEqual({ from: 3, to: 4 });
     expect(read()).toEqual(rows);
     expect(rows.filter((row) => row.deleted_at !== null)).toHaveLength(

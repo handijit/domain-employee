@@ -1,5 +1,4 @@
 import { mergeTexts, todayIso } from "@handijitcom/app-kit";
-import { searchWords } from "@handijitcom/data";
 import type { Row } from "@handijitcom/data";
 import { createStore } from "@handijitcom/data/sqlite";
 import type {
@@ -97,11 +96,6 @@ type Context = {
   ) => never;
   /** Refuses with `INVALID` when the form has errors. */
   invalid: (fields: FieldErrors) => void;
-  /** SQL conditions and parameters for a search text over a `search` column (word starts). */
-  searchWhere: (
-    column: string,
-    text: string | undefined
-  ) => { where: string[]; params: SqlValue[] };
   /** A list's offset and limit: default 0 and 50, at most 500. */
   page: (input: { offset?: number; limit?: number }) => {
     offset: number;
@@ -139,16 +133,6 @@ const createContext = (
     throw employeeError(texts, reason, values, fields);
   };
 
-  // Each word matches the start of a word; folded words hold only letters and digits, so none
-  // of them reads as a LIKE pattern.
-  const searchWhere: Context["searchWhere"] = (column, text) => {
-    const words = searchWords(text ?? "", 8);
-    return {
-      where: words.map(() => `(' ' || ${column}) LIKE ?`),
-      params: words.map((word) => `% ${word}%`),
-    };
-  };
-
   const page: Context["page"] = ({ offset, limit }) => ({
     offset:
       Number.isSafeInteger(offset) && (offset as number) > 0
@@ -176,12 +160,15 @@ const createContext = (
     invalid: (fields) => {
       if (hasErrors(fields)) fail("invalid", {}, fields);
     },
-    searchWhere,
     page,
   };
 };
 
-export { createContext };
+/** What a staff member is found by: the card's own words and the contact's phone. */
+const STAFF_SEARCH = `(s.search || ' ' || (SELECT ltrim(p.phone_e164, '+') FROM party_contact p
+  WHERE p.id = s.contact_id))`;
+
+export { createContext, STAFF_SEARCH };
 export type {
   Context,
   EmployeeContactPort,

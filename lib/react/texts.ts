@@ -59,7 +59,7 @@ const STAFF_SCREEN_TEXTS = {
     subtitle: "{month}: her kişinin hak ettiği, aldığı ve kalan alacağı.",
     working: "Çalışanlar",
     left: "Ayrılanlar",
-    search: "Ad ya da görev",
+    search: "Ad, görev ya da telefon",
     name: "Ad",
     role: "Görev",
     salary: "Aylık net maaş",

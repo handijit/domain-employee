@@ -1,5 +1,6 @@
 import { fillText } from "@handijitcom/app-kit";
 import { isCalendarDate, isId, uniqueKey } from "@handijitcom/data";
+import { searchClause } from "@handijitcom/engine-kit/sqlite";
 import type { ContactId } from "@handijitcom/domain-party";
 import { compareTr, sortKeyTr } from "@handijitcom/tr";
 import {
@@ -30,6 +31,7 @@ import type {
   StaffStatus,
 } from "@handijitcom/domain-employee";
 
+import { STAFF_SEARCH } from "./context";
 import type { Context } from "./context";
 import type { DepartmentsPart } from "./departments";
 import type { QualificationsPart } from "./qualifications";
@@ -477,8 +479,8 @@ const createStaff = (
       throw new TypeError("staff.list: sort must be one of the staff sorts");
     if (query.search !== undefined && typeof query.search !== "string")
       throw new TypeError("staff.list: search must be a string");
-    const search = x.searchWhere("s.search", query.search);
-    where.push(...search.where);
+    const search = searchClause(STAFF_SEARCH, query.search ?? "");
+    if (search.sql !== "") where.push(search.sql);
     params.push(...(search.params as string[]));
     let rows = x.all<Row>(
       `SELECT s.* FROM employee_staff s WHERE ${where.join(" AND ")} ORDER BY s.name_sort, s.id`,

@@ -6,6 +6,18 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-23
+
+### Fixed
+
+- Staff lists (`staff.list`, `staffRecord`, the ledger's summary and the account screen) also find a person
+  by the phone of their card: "0532 555 12 34", its last four digits, "Ali 0532 555 12 34". The account
+  screen's search box says so.
+
+### Changed
+
+- `@handijitcom/engine-kit` 2.22 or newer is needed: its `searchClause` reads the phone.
+
 ## [1.6.2] - 2026-12-22
 
 ### Changed

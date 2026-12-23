@@ -62,6 +62,31 @@ describe("staff.save", () => {
     });
   });
 
+  test("a list finds a person by the phone of their card, beside a name too", () => {
+    const { party, service } = openService();
+    const add = (name: string, phone: string) =>
+      service.staff.save({
+        contactId: party.contacts.save({ kind: "other", name, phone }).id,
+      });
+    add("Ali Kaya", "0532 555 12 34");
+    add("Ali Demir", "0533 444 56 78");
+    const names = (search: string) =>
+      service.staff.list({ search }).rows.map((row) => row.name);
+    for (const search of [
+      "0532 555 12 34",
+      "+90 532 555 12 34",
+      "1234",
+      "Ali 0532 555 12 34",
+      "ali 0532",
+    ])
+      expect(names(search)).toEqual(["Ali Kaya"]);
+    expect(names("ali")).toHaveLength(2);
+    expect(names("Demir 1234")).toEqual([]);
+    expect(
+      service.ledger.summary({ search: "5678" }).map((row) => row.name)
+    ).toEqual(["Ali Demir"]);
+  });
+
   test("refusals: unknown contact, second card, code taken, stale version, bad dates", () => {
     const { service, contact } = openService();
     expect(

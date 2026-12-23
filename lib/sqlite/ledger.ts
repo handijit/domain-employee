@@ -1,4 +1,5 @@
 import { isCalendarDate, isId } from "@handijitcom/data";
+import { searchClause } from "@handijitcom/engine-kit/sqlite";
 import {
   accruedSalaries,
   checkLedgerEntryShape,
@@ -29,6 +30,7 @@ import type {
   StaffStatus,
 } from "@handijitcom/domain-employee";
 
+import { STAFF_SEARCH } from "./context";
 import type { Context } from "./context";
 
 /** A row of `employee_salary`. */
@@ -460,8 +462,8 @@ const createLedger = (x: Context): LedgerApi => {
     }
     if (query.search !== undefined && typeof query.search !== "string")
       throw new TypeError("ledger.entries: search must be a string");
-    const search = x.searchWhere("e.search", query.search);
-    where.push(...search.where);
+    const search = searchClause("e.search", query.search ?? "");
+    if (search.sql !== "") where.push(search.sql);
     params.push(...(search.params as string[]));
     const { offset, limit } = x.page(query);
     const filter = where.join(" AND ");
@@ -525,12 +527,12 @@ const createLedger = (x: Context): LedgerApi => {
     }
     if (query.search !== undefined && typeof query.search !== "string")
       throw new TypeError("ledger.summary: search must be a string");
-    const search = x.searchWhere("search", query.search);
-    where.push(...search.where);
+    const search = searchClause(STAFF_SEARCH, query.search ?? "");
+    if (search.sql !== "") where.push(search.sql);
     params.push(...(search.params as string[]));
     return x
       .all<StaffRow>(
-        `SELECT id, name, hired_on, left_on, deleted_at FROM employee_staff
+        `SELECT id, name, hired_on, left_on, deleted_at FROM employee_staff s
           WHERE ${where.join(" AND ")} ORDER BY name_sort, id`,
         ...params
       )
