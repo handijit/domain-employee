@@ -181,6 +181,7 @@ const StaffAccountsPage = ({
               label: t.salary,
               // A dash without a salary: a numeric column, not a bare amount.
               isNumeric: true,
+              readOnly: "page",
               render: (row) =>
                 row.monthlySalary === null
                   ? texts.common.none
@@ -190,6 +191,7 @@ const StaffAccountsPage = ({
               key: "entitlement",
               label: t.entitlement,
               isMoney: true,
+              readOnly: "computed",
               render: (row) => formatMoney(row.entitlement),
             },
             ...(hasRent
@@ -198,6 +200,7 @@ const StaffAccountsPage = ({
                     key: "rent",
                     label: t.rent,
                     isMoney: true,
+                    readOnly: "computed" as const,
                     render: (row: StaffAccountRow) =>
                       formatMoney(row.rentCharged),
                   },
@@ -207,6 +210,7 @@ const StaffAccountsPage = ({
               key: "paid",
               label: t.paid,
               isMoney: true,
+              readOnly: "computed",
               render: (row) => formatMoney(row.paid),
             },
             {
@@ -214,6 +218,7 @@ const StaffAccountsPage = ({
               label: t.remaining,
               // "X TL borç" when the person owes: words, not a bare amount.
               isNumeric: true,
+              readOnly: "computed",
               isAlwaysVisible: true,
               render: (row) => remainingText(screens, row.remaining),
             },

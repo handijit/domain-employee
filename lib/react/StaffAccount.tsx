@@ -229,6 +229,7 @@ const StaffAccountTab = ({
               key: "amount",
               label: texts.common.amount,
               isMoney: true,
+              readOnly: "log",
               // Never signed: the movement says owed or paid, the remaining shows its effect.
               render: (row) => formatMoney(Math.abs(row.amount)),
             },
@@ -236,6 +237,7 @@ const StaffAccountTab = ({
               key: "remaining",
               label: t.remaining,
               isNumeric: true,
+              readOnly: "computed",
               isAlwaysVisible: true,
               render: (row) => remainingText(screens, row.remaining),
             },
@@ -321,6 +323,7 @@ const StaffSalariesCard = ({
               key: "amount",
               label: t.amount,
               isMoney: true,
+              readOnly: "log",
               isAlwaysVisible: true,
               render: (row) => formatMoney(row.amount),
             },

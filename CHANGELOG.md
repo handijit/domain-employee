@@ -6,6 +6,13 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-24
+
+### Changed
+
+- The tables' number and money columns say why they are not edited (`readOnly`, ui 4.24 `DataTable`), so an engine's
+  screens pass `undeclaredCells`. Requires `@handijitcom/ui` 4.24.
+
 ## [1.7.0] - 2026-12-23
 
 ### Fixed
