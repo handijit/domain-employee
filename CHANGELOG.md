@@ -12,6 +12,7 @@ All notable changes to this package are documented here. The format follows
 
 - The tables' number and money columns say why they are not edited (`readOnly`, ui 4.24 `DataTable`), so an engine's
   screens pass `undeclaredCells`. Requires `@handijitcom/ui` 4.24.
+- Works with `@handijitcom/domain-attachment` 2 (peer `^1.0.0 || ^2.0.0`).
 
 ## [1.7.0] - 2026-12-23
 
