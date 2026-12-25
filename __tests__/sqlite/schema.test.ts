@@ -17,6 +17,7 @@ import {
   createStaffResolver,
   EMPLOYEE_LEDGER_ADJUSTMENT_SQL,
   EMPLOYEE_LEDGER_RENT_SQL,
+  EMPLOYEE_LEDGER_REVERSAL_SQL,
   EMPLOYEE_LEDGER_SQL,
   EMPLOYEE_MODULE,
   EMPLOYEE_SCHEMA_SQL,
@@ -29,21 +30,22 @@ import {
 import { NOW, openDb, openService } from "../support/db";
 
 describe("schema", () => {
-  test("four steps, idempotent, versioned in employee_schema", () => {
+  test("five steps, idempotent, versioned in employee_schema", () => {
     const db = new DatabaseSync(":memory:");
     migrateDataTables(db);
     migratePartySchema(db);
     expect(employeeSchemaVersion(db)).toBe(0);
-    expect(migrateEmployeeSchema(db)).toEqual({ from: 0, to: 4 });
+    expect(migrateEmployeeSchema(db)).toEqual({ from: 0, to: 5 });
     expect(
       migrateEmployeeSchema(db, { transaction: (work) => work() })
-    ).toEqual({ from: 4, to: 4 });
+    ).toEqual({ from: 5, to: 5 });
     expect(employeeSchemaVersion(db)).toBe(EMPLOYEE_SCHEMA_VERSION);
     expect(EMPLOYEE_SCHEMA_STEPS).toEqual([
       EMPLOYEE_SCHEMA_SQL,
       EMPLOYEE_LEDGER_SQL,
       EMPLOYEE_LEDGER_ADJUSTMENT_SQL,
       EMPLOYEE_LEDGER_RENT_SQL,
+      EMPLOYEE_LEDGER_REVERSAL_SQL,
     ]);
   });
 
@@ -53,7 +55,7 @@ describe("schema", () => {
     migratePartySchema(db);
     migrateModule(db, { name: "employee", steps: [EMPLOYEE_SCHEMA_SQL] });
     expect(employeeSchemaVersion(db)).toBe(1);
-    expect(migrateEmployeeSchema(db)).toEqual({ from: 1, to: 4 });
+    expect(migrateEmployeeSchema(db)).toEqual({ from: 1, to: 5 });
     expect(() =>
       db.exec(`INSERT INTO employee_ledger_entry (id, created_at, updated_at, staff_id, kind, date, month, amount)
                VALUES ('0193a3c4-7e21-7a3b-9c4d-000000000001', 'x', 'x', 's', 'bonus', '2026-11-01', '2026-11', 1)`)
@@ -64,7 +66,7 @@ describe("schema", () => {
     const fixture = (name: string): string =>
       readFileSync(new URL(`../fixtures/${name}`, import.meta.url), "utf8");
     const before = JSON.parse(fixture("employee-1.4.3.json")) as {
-      entries: unknown;
+      entries: { rows: object[]; total: number };
       summary: object[];
       months: Record<string, object[]>;
       removed: number;
@@ -77,8 +79,9 @@ describe("schema", () => {
     const rows = read();
     // As a program's chain does: data's own tables first.
     migrateDataTables(db);
-    expect(migrateEmployeeSchema(db)).toEqual({ from: 3, to: 4 });
-    expect(read()).toEqual(rows);
+    expect(migrateEmployeeSchema(db)).toEqual({ from: 3, to: 5 });
+    const free = { reversal_of: null, reversed_by: null };
+    expect(read()).toEqual(rows.map((row) => ({ ...row, ...free })));
     expect(rows.filter((row) => row.deleted_at !== null)).toHaveLength(
       before.removed
     );
@@ -89,7 +92,14 @@ describe("schema", () => {
       contacts: createPartyStore(data).contacts,
     });
     const none = { tips: 0, rentCharged: 0, rentPaid: 0 };
-    expect(ledger.entries({ limit: 500 })).toEqual(before.entries);
+    expect(ledger.entries({ limit: 500 })).toEqual({
+      ...before.entries,
+      rows: before.entries.rows.map((row) => ({
+        ...row,
+        reversalOf: null,
+        reversedBy: null,
+      })),
+    });
     expect(ledger.summary({ status: "all" })).toEqual(
       before.summary.map((row) => ({ ...row, ...none }))
     );
@@ -131,7 +141,7 @@ describe("schema", () => {
              VALUES ('0193a3c4-7e21-7a3b-9c4d-000000000001', 3, 'c', 'u', 'd', ?, 'advance',
                      '2026-11-05', '2026-11', 500, 'Avans', 'src', 'p1', 'cm', 'avans')`
     ).run(staff.id);
-    expect(migrateEmployeeSchema(db)).toEqual({ from: 2, to: 4 });
+    expect(migrateEmployeeSchema(db)).toEqual({ from: 2, to: 5 });
     expect(db.prepare("SELECT * FROM employee_ledger_entry").all()).toEqual([
       {
         id: "0193a3c4-7e21-7a3b-9c4d-000000000001",
@@ -150,6 +160,8 @@ describe("schema", () => {
         source_type: "src",
         source_id: "p1",
         cash_movement_id: "cm",
+        reversal_of: null,
+        reversed_by: null,
         search: "avans",
       },
     ]);
@@ -177,6 +189,16 @@ describe("schema", () => {
         "2', 'x', 'x', 's', 'adjustment', '2026-11-01', '2026-11', -5, 'Devir', '', NULL)"
       )
     ).not.toThrow();
+    // Below zero is an adjustment, or the row that takes an entry back.
+    db.exec(`INSERT INTO employee_ledger_entry
+               (id, created_at, updated_at, staff_id, kind, date, month, amount, payment_method,
+                reversal_of)
+             VALUES ('0193a3c4-7e21-7a3b-9c4d-000000000010', 'x', 'x', 's', 'advance',
+                     '2026-11-06', '2026-11', -500, 'cash', '0193a3c4-7e21-7a3b-9c4d-000000000001')`);
+    expect(() =>
+      db.exec(`UPDATE employee_ledger_entry SET reversed_by = reversal_of
+                WHERE reversal_of IS NOT NULL`)
+    ).toThrow(/CHECK/);
     for (const bad of [
       "3', 'x', 'x', 's', 'adjustment', '2026-11-01', '2026-11', 0, 'Sıfır', '', NULL)",
       "4', 'x', 'x', 's', 'advance', '2026-11-01', '2026-11', -5, '', '', 'cash')",

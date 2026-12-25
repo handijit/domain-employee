@@ -260,7 +260,7 @@ test("a person's month: figures, movements, a removal and the salary", async () 
   expect(removals).toHaveLength(3);
   fireEvent.click(removals[0] as HTMLElement);
   await screen.findByText(
-    "Hareket hesaptan çıkar; Kasa'ya ters kayıtla geri döner."
+    "Hareket kendi gününde kalır, bugüne iptal satırı yazılır; Kasa'ya ters kayıtla geri döner."
   );
   const confirm = (): void => {
     fireEvent.click(
@@ -274,10 +274,23 @@ test("a person's month: figures, movements, a removal and the salary", async () 
   await screen.findByText("İşlem yapılamadı. Yeniden deneyin.");
   expect(onChanged).not.toHaveBeenCalled();
   confirm();
-  await screen.findByText("Avans / ara ödeme silindi.");
+  await screen.findByText("Avans / ara ödeme iptal edildi.");
   await waitFor(() => {
-    expect(cells("Hareketler")).toHaveLength(3);
+    expect(cells("Hareketler").map((row) => row.slice(1, 5))).toEqual([
+      ["Maaş", "–", "30.000,00 TL", "60.000,00 TL"],
+      ["Avans / ara ödeme", "Nakit", "1.000,00 TL", "59.000,00 TL"],
+      [
+        "İşletme masrafı",
+        "Yemek · Havale · kalanı değiştirmez",
+        "200,00 TL",
+        "59.000,00 TL",
+      ],
+      ["Düzeltme", "Kıst maaş", "500,00 TL", "58.500,00 TL"],
+      ["Avans / ara ödeme iptali", "Nakit", "1.000,00 TL", "59.500,00 TL"],
+    ]);
   });
+  // What was taken back is not taken back again.
+  expect(screen.getAllByRole("button", { name: "Sil" })).toHaveLength(2);
   expect(onChanged).toHaveBeenCalledTimes(1);
   fireEvent.click(
     screen.getAllByRole("button", { name: "Sil" })[1] as HTMLElement
@@ -294,7 +307,16 @@ test("a person's month: figures, movements, a removal and the salary", async () 
 
   await choose("Ay", "Tümü");
   await waitFor(() => {
-    expect(cells("Hareketler")).toHaveLength(4);
+    expect(cells("Hareketler")).toHaveLength(6);
+  });
+  // One of today goes without a trace.
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Sil" })[1] as HTMLElement
+  );
+  confirm();
+  await screen.findByText("Düzeltme silindi.");
+  await waitFor(() => {
+    expect(cells("Hareketler")).toHaveLength(5);
   });
 
   click("Maaşı değiştir");
@@ -356,8 +378,48 @@ test("a rented place: the rent's figures, the debt in words and a rent taken bac
   // The rent the program charged goes with its period, not from here.
   click("Sil");
   await screen.findByText(
-    "Hareket hesaptan çıkar; para Banka'dan ters kayıtla çıkar."
+    "Hareket kendi gününde kalır, bugüne iptal satırı yazılır; para Banka'dan ters kayıtla çıkar."
   );
+});
+
+test("a movement of today says it goes, one of an earlier day that it stays", async () => {
+  const world = screenWorld();
+  const ali = hire(world, "Ali");
+  world.account.expense({
+    staffId: ali,
+    paidBy: "staff",
+    expenseType: "job",
+    amount: tl(300),
+    date: "2026-12-10",
+  });
+  for (const [kind, method] of [
+    ["advance", "cash"],
+    ["rent", "transfer"],
+  ] as const) {
+    const payment = {
+      staffId: ali,
+      amount: tl(100),
+      date: "2026-12-15",
+      method,
+    };
+    if (kind === "rent") world.account.receiveRent(payment);
+    else world.account.pay({ ...payment, kind });
+  }
+  mount(world, <Page staffId={ali} />, { hasRent: true });
+  await waitFor(() => {
+    expect(screen.getAllByRole("button", { name: "Sil" })).toHaveLength(3);
+  });
+  for (const [at, warning] of [
+    "Hareket kendi gününde kalır; bugüne iptal satırı yazılır ve kalan alacak buna göre değişir.",
+    "Hareket hesaptan çıkar; Kasa'ya ters kayıtla geri döner.",
+    "Hareket hesaptan çıkar; para Banka'dan ters kayıtla çıkar.",
+  ].entries()) {
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Sil" })[at] as HTMLElement
+    );
+    await screen.findByText(warning);
+    click("Vazgeç");
+  }
 });
 
 test("a payment suggests what is left of the day's month; a late answer is dropped", async () => {

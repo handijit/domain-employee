@@ -73,6 +73,7 @@ describe("entries", () => {
     expect(Object.keys(sqlite).sort()).toEqual([
       "EMPLOYEE_LEDGER_ADJUSTMENT_SQL",
       "EMPLOYEE_LEDGER_RENT_SQL",
+      "EMPLOYEE_LEDGER_REVERSAL_SQL",
       "EMPLOYEE_LEDGER_SQL",
       "EMPLOYEE_MODULE",
       "EMPLOYEE_SCHEMA_SQL",

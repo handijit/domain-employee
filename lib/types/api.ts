@@ -125,10 +125,18 @@ type LedgerApi = {
   record: (input: LedgerEntryInput) => LedgerEntry;
   /** The live entry, or null. */
   get: (id: string) => LedgerEntry | null;
-  /** The live entry an engine's record posted (a commission statement, a paid tip), or null. */
+  /**
+   * The live entry an engine's record posted (a commission statement, a paid tip), or null; one
+   * taken back is not found, so its record may post again.
+   */
   bySource: (sourceType: string, sourceId: string) => LedgerEntry | null;
+  /** Changes an entry; one taken back, and the row that takes it back, are refused. */
   update: (input: LedgerEntryChange) => LedgerEntry;
-  /** Moves an entry to the bin. */
+  /**
+   * Takes an entry back, once (`reversedEntry`). On its own day, or before it, it goes to the bin;
+   * on a later day it stays and a row with the opposite amount is added today, in today's month
+   * (the entry's own when that is later). A commission always goes to the bin.
+   */
   remove: (id: string, version: number) => void;
   /** A page of the history, newest first (by date, then by when it was recorded). */
   entries: (query?: LedgerEntryQuery) => LedgerEntryList;

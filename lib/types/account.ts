@@ -107,13 +107,13 @@ type StaffMovement = {
   readonly paymentMethod: string | null;
   /** How the money moved, or null when none did. */
   readonly method: PaymentMethod | null;
-  /** As entered (an adjustment's is signed). */
+  /** As entered (an adjustment's is signed; a row that takes an entry back has the opposite). */
   readonly amount: number;
   /** What it does to what the person is owed: + entitlement, - paid, 0 a staff cost. */
   readonly signed: number;
   /** What the person is owed after it (kalan alacak). */
   readonly remaining: number;
-  /** An entry the engine posted goes with its own record, never from here. */
+  /** An entry the engine posted goes with its own record, and one taken back is taken back once. */
   readonly isRemovable: boolean;
 };
 
@@ -261,7 +261,10 @@ type StaffAccount = {
   readonly expense: (input: StaffExpenseInput) => LedgerEntry;
   readonly adjust: (input: StaffAdjustInput) => LedgerEntry;
   readonly receiveRent: (input: StaffRentInput) => LedgerEntry;
-  /** Removes an entry and takes its money movement back; one the engine posted is refused. */
+  /**
+   * Takes an entry back with its money movement (`ledger.remove`: on a later day it stays, and a row
+   * with the opposite amount is added today); one the engine posted is refused.
+   */
   readonly removeEntry: (entryId: string, version: number) => void;
   /** Posts an entry of an engine's record; a source already posted is refused. */
   readonly post: (input: StaffPostInput) => LedgerEntry;

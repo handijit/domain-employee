@@ -130,7 +130,8 @@ answers `staff` (`save`, `get`, `list`, `byContact`, `byUser`, `linkUser`, `refr
 `list`, `ensure`, `remove`), `qualifications` (`validity`, `holds`) and `ledger` (below). Every
 write runs in the context's transaction; `onEvent` hears `employee.staff.saved`, `removed`,
 `restored` and `user_linked`, `employee.salary.saved` and `removed`, and
-`employee.ledger.saved` and `removed` inside it, and a throw there undoes the write.
+`employee.ledger.saved` (an entry taken back and the row that takes it back too) and `removed`
+(to the bin) inside it, and a throw there undoes the write.
 
 A card's skills are the whole set the form gives. A new skill, or one whose start moves (a
 renewal), ends after the skill's `validityMonths` unless an end is given. A change of the skills
@@ -145,7 +146,7 @@ For an engine: `staffRecord`, `skillRecord` ([Records](#records)), `createStaffA
 
 Also: `createStaffResolver(service.staff)`, `migrateEmployeeSchema`, `employeeSchemaVersion`,
 `EMPLOYEE_MODULE` (for `engine-kit`, after `party`), `EMPLOYEE_SCHEMA_SQL` (step 1),
-`EMPLOYEE_LEDGER_SQL` (step 2), `EMPLOYEE_LEDGER_ADJUSTMENT_SQL` (step 3), `EMPLOYEE_LEDGER_RENT_SQL` (step 4), `EMPLOYEE_SCHEMA_STEPS`, `EMPLOYEE_SCHEMA_VERSION`, `EMPLOYEE_TABLES` and `seedSkillId` (the
+`EMPLOYEE_LEDGER_SQL` (step 2), `EMPLOYEE_LEDGER_ADJUSTMENT_SQL` (step 3), `EMPLOYEE_LEDGER_RENT_SQL` (step 4), `EMPLOYEE_LEDGER_REVERSAL_SQL` (step 5), `EMPLOYEE_SCHEMA_STEPS`, `EMPLOYEE_SCHEMA_VERSION`, `EMPLOYEE_TABLES` and `seedSkillId` (the
 fixed id `skills.ensure` gives a code, the same in every file).
 
 ### Testing (`@handijitcom/domain-employee/testing`)
@@ -172,9 +173,15 @@ paymentMethod?, sourceType?, sourceId?, cashMovementId? })`; `month` (the month 
   `ledger.update({ id, version, kind?, date?, month?, amount?, description?, expenseType?,
 paymentMethod?, cashMovementId? })` (the staff member and the source stay; a month that followed
   the date follows a new date; the merged entry is checked again for its kind),
-  `ledger.remove(id, version)` (to the bin), `ledger.get(id)`, `ledger.bySource(sourceType,
+  `ledger.remove(id, version)` (below), `ledger.get(id)`, `ledger.bySource(sourceType,
 sourceId)` (the live entry a record posted, or null), and `ledger.entries({ staffId?,
 kind?, from?, to?, search?, limit?, offset? })`, the history newest first (`{ rows, total }`).
+- **Taking back:** `ledger.remove` on the entry's own day (or before it) moves it to the bin. On a
+  later day the entry stays, and a row of the same kind with the opposite `amount` is added today,
+  counted in today's month (the entry's own when that is later): a past month never changes. The
+  two name each other (`reversedBy`, `reversalOf`); neither is changed or taken back again
+  (`reversedEntry`), `bySource` finds neither, and the record may post again. A commission always
+  goes to the bin.
 
 | Kind               | Turkish               | What the person is owed | Needs                          |
 | ------------------ | --------------------- | ----------------------- | ------------------------------ |
@@ -292,7 +299,8 @@ account.person(veli, "2026-12").figures.remaining; // 2_540_000
   `statement(staffId, month?)`, what `staffStatementTemplate` prints.
 - By hand: `hire`, `pay` (advance or salary), `expense` (paid by the business or by the person),
   `adjust`, `receiveRent`, `removeEntry`. An entry an engine's record posted is not removed by hand
-  (`postedEntry`, `commissionEntry`).
+  (`postedEntry`, `commissionEntry`). `removeEntry` and `unpost` take the money back with the entry
+  as `ledger.remove` does; the row of a later day is called "Avans / ara ödeme iptali".
 - By the engine: `post` (one live entry per source), `postOnce` (null when it is already posted),
   `unpost(sourceType, sourceId)`, `postCommission({ periodId, label, endsOn, lines })`. A tip
   collected at the till is a `tip`, a period's chair rent a `rent_charge`.
@@ -332,21 +340,21 @@ import {
 `employee_team_member`, all main tables with the common columns, in schema step 1, and the
 ledger's `employee_salary` (`staff_id`, `valid_from` `YYYY-MM`, `amount` kuruş, `note`) and
 `employee_ledger_entry` (`staff_id`, `kind`, `date`, `month`, `amount` kuruş, `description`,
-`expense_type`, `payment_method`, `source_type`, `source_id`, `cash_movement_id`, `search`) in step
+`expense_type`, `payment_method`, `source_type`, `source_id`, `cash_movement_id`, `reversal_of`, `reversed_by`, `search`) in step
 2, rebuilt in step 3 with the adjustment's checks and the expense and payment columns, and in step
-4 with the tip and rent kinds (version in `employee_schema`). Codes are unique among live rows through `code_key`; names are listed by
+4 with the tip and rent kinds, and in step 5 for the rows that take an entry back (version in `employee_schema`). Codes are unique among live rows through `code_key`; names are listed by
 `name_sort` (`sortKeyTr`). `employee_staff.contact_id` references `party_contact`.
 
 ## Errors
 
 An `EmployeeError` carries an ORTAK §10 `code` and the refusal in `details.reason`:
 
-| Code        | Reasons                                                                                                                                                     |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `INVALID`   | `invalid` (with `fields`), `departmentCycle`, `departmentUnderTeam`, `teamNotTeam`                                                                          |
-| `NOT_FOUND` | `staffNotFound`, `departmentNotFound`, `skillNotFound`, `teamMemberNotFound`, `contactUnknown`, `userUnknown`, `salaryNotFound`, `ledgerEntryNotFound`      |
-| `CONFLICT`  | `contactHasStaff`, `staffCodeTaken`, `userTaken`, `departmentCodeTaken`, `skillCodeTaken`, `teamMemberExists`, `salaryExists`, `ledgerSourceTaken`          |
-| `BLOCKED`   | `departmentHasChildren`, `departmentHasStaff`, `departmentHasMembers`, `departmentKindLocked`, `skillInUse`, `staffInUse`, `commissionEntry`, `postedEntry` |
+| Code        | Reasons                                                                                                                                                                      |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `INVALID`   | `invalid` (with `fields`), `departmentCycle`, `departmentUnderTeam`, `teamNotTeam`                                                                                           |
+| `NOT_FOUND` | `staffNotFound`, `departmentNotFound`, `skillNotFound`, `teamMemberNotFound`, `contactUnknown`, `userUnknown`, `salaryNotFound`, `ledgerEntryNotFound`                       |
+| `CONFLICT`  | `contactHasStaff`, `staffCodeTaken`, `userTaken`, `departmentCodeTaken`, `skillCodeTaken`, `teamMemberExists`, `salaryExists`, `ledgerSourceTaken`                           |
+| `BLOCKED`   | `departmentHasChildren`, `departmentHasStaff`, `departmentHasMembers`, `departmentKindLocked`, `skillInUse`, `staffInUse`, `commissionEntry`, `postedEntry`, `reversedEntry` |
 
 A stale `version` is `@handijitcom/data`'s `VERSION_CONFLICT`.
 

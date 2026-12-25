@@ -128,7 +128,8 @@ type StaffAccountTabProps = {
 
 /**
  * Hesap: the month's figures and the movements with what is left after each. A movement is
- * removed here with its money; one the program posted has no "Sil".
+ * removed here with its money; one the program posted, and one taken back,
+ * has no "Sil".
  */
 const StaffAccountTab = ({
   account,
@@ -140,16 +141,24 @@ const StaffAccountTab = ({
   const [removing, setRemoving] = useState<StaffMovement | null>(null);
   const { person, ledger, month, setMonth, reload } = account;
 
-  const warningOf = ({ kind, method }: StaffMovement): string => {
-    if (method === null) return t.removeEntry;
+  /** One of an earlier day stays there and is taken back today. */
+  const isPast = ({ date }: StaffMovement): boolean => date < screens.today();
+  const warningOf = (row: StaffMovement): string => {
+    const { kind, method } = row;
+    const [plain, received, paid] = isPast(row)
+      ? [t.cancelEntry, t.cancelReceived, t.cancelPaid]
+      : [t.removeEntry, t.removeReceived, t.removePaid];
+    if (method === null) return plain;
     return kind === "rent_payment"
-      ? say(t.removeReceived, { where: texts.outOf[method] })
-      : say(t.removePaid, { where: texts.into[method] });
+      ? say(received, { where: texts.outOf[method] })
+      : say(paid, { where: texts.into[method] });
   };
   const remove = async (row: StaffMovement): Promise<void> => {
     try {
       await call(channels.removeEntry, { id: row.id, version: row.version });
-      toast.success(say(t.removed, { kind: row.kindLabel }));
+      toast.success(
+        say(isPast(row) ? t.cancelled : t.removed, { kind: row.kindLabel })
+      );
       setRemoving(null);
       onChanged?.();
     } catch (cause) {

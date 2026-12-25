@@ -12,7 +12,8 @@ import { missingId } from "../support/db";
 // The service engine's staff and account code against the package's, side by side: the same random
 // days on two fresh files, every answer, refusal and movement of money the same. Left out are the
 // answers changed on purpose: a list by several skills and a sort. The account of someone whose
-// salary starts in a later month failed in the old code and is empty in the package's.
+// salary starts in a later month failed in the old code and is empty in the package's. The row that
+// takes an entry back had the entry's own name, and either could be removed again.
 
 const DAY = 86_400_000;
 const START = Date.parse("2026-09-05T08:00:00.000Z");
@@ -149,7 +150,7 @@ const newSide = (): Side => {
 };
 
 /** What the package answers over the engine's, taken off before the two are compared. */
-const ADDED = new Set(["method", "rentCharged", "rentPaid"]);
+const ADDED = new Set(["method", "rentCharged", "rentPaid", "isRemovable"]);
 
 /** An answer with its ids as the order they were first seen in, one count a side. */
 const createNormalizer = () => {
@@ -164,7 +165,12 @@ const createNormalizer = () => {
     return Object.fromEntries(
       Object.entries(value)
         .filter(([key]) => isMoney || !ADDED.has(key))
-        .map(([key, each]) => [key, normal(each, isMoney)])
+        .map(([key, each]) => [
+          key,
+          key === "kindLabel"
+            ? (each as string).replace(/ iptali$/, "")
+            : normal(each, isMoney),
+        ])
     );
   };
   return normal;
@@ -364,7 +370,8 @@ test.each([1, 2, 3, 4, 5, 6])("random days, seed %i", (seed) => {
     } else if (turn === 10) {
       const views = rowsOf(person, null);
       const chosen = below(Math.max(1, views[0]?.length ?? 0));
-      if (views[0]?.[chosen]?.id != null)
+      const row = views[1]?.[chosen];
+      if (row?.isRemovable === true || row?.kind === "commission")
         step("personnel.entry.remove", (side) => ({
           id: views[side]?.[chosen]?.id,
           version: views[side]?.[chosen]?.version,

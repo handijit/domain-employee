@@ -375,7 +375,7 @@ type LedgerEntry = RecordMeta & {
   date: string;
   /** The month it counts in, `YYYY-MM` (by default the date's month). */
   month: string;
-  /** Kuruş: more than 0, or for an `adjustment` its signed correction (never 0). */
+  /** Kuruş: more than 0, or signed (never 0) for an `adjustment` and a reversal. */
   amount: number;
   /** What it does to what the person is owed: `amount`, `-amount` or 0 (`LEDGER_EFFECTS`). */
   effect: number;
@@ -389,6 +389,10 @@ type LedgerEntry = RecordMeta & {
   sourceId: string | null;
   /** The cash movement the engine posted for it, or null. */
   cashMovementId: string | null;
+  /** The entry this row takes back (its `amount` is the opposite), or null. */
+  reversalOf: LedgerEntryId | null;
+  /** The row that took this entry back on a later day, or null. */
+  reversedBy: LedgerEntryId | null;
 };
 
 /** An entry to record (`ledger.record`). */

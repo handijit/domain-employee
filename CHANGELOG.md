@@ -6,6 +6,22 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-25
+
+### Added
+
+- Schema step 5 (`EMPLOYEE_LEDGER_REVERSAL_SQL`): `reversal_of` and `reversed_by` on `employee_ledger_entry`;
+  `reversalOf` and `reversedBy` on a `LedgerEntry`. The `reversedEntry` refusal.
+
+### Changed
+
+- An entry taken back on a later day than its own is no longer deleted: it stays on its day, and a row with the
+  opposite amount is added today ("Avans / ara ödeme iptali"), on the same day as the till's counter-movement. So
+  `removeEntry`, `unpost` and `ledger.remove` leave a past month's account, statement and remaining as they were. Taken
+  back on its own day it goes without a trace, and a commission is deleted as before. No signature changed.
+- `ledger.update` refuses an entry that was taken back, and the row that takes it back.
+- "Sil" on a movement of an earlier day says it stays and is cancelled today.
+
 ## [1.7.1] - 2026-12-24
 
 ### Changed

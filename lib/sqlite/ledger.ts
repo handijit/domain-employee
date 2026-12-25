@@ -63,6 +63,8 @@ type EntryRow = {
   source_type: string | null;
   source_id: string | null;
   cash_movement_id: string | null;
+  reversal_of: string | null;
+  reversed_by: string | null;
 };
 
 /** The card fields the ledger reads. */
@@ -106,12 +108,14 @@ const toEntry = (row: EntryRow): LedgerEntry => ({
   sourceType: row.source_type,
   sourceId: row.source_id,
   cashMovementId: row.cash_movement_id,
+  reversalOf: row.reversal_of as LedgerEntryId | null,
+  reversedBy: row.reversed_by as LedgerEntryId | null,
 });
 
 const ENTRIES = `
   SELECT e.id, e.version, e.created_at, e.updated_at, e.staff_id, s.name AS staff_name, e.kind,
          e.date, e.month, e.amount, e.description, e.expense_type, e.payment_method,
-         e.source_type, e.source_id, e.cash_movement_id
+         e.source_type, e.source_id, e.cash_movement_id, e.reversal_of, e.reversed_by
     FROM employee_ledger_entry e
     JOIN employee_staff s ON s.id = e.staff_id`;
 
@@ -185,6 +189,14 @@ const createLedger = (x: Context): LedgerApi => {
   const needEntry = (id: unknown): EntryRow =>
     (typeof id === "string" && isId(id) ? entryRow(id) : undefined) ??
     x.fail("ledgerEntryNotFound");
+
+  /** An entry a write may still touch: neither taken back nor the row that takes one back. */
+  const openEntry = (id: unknown): EntryRow => {
+    const row = needEntry(id);
+    if (row.reversal_of !== null || row.reversed_by !== null)
+      x.fail("reversedEntry");
+    return row;
+  };
 
   const monthArg = (value: unknown, caller: string, field: string): string => {
     if (value === undefined) return monthOf(x.today());
@@ -317,6 +329,7 @@ const createLedger = (x: Context): LedgerApi => {
   ): EntryRow | undefined =>
     x.get<EntryRow>(
       `${ENTRIES} WHERE e.source_type = ? AND e.source_id = ? AND e.deleted_at IS NULL
+          AND e.reversal_of IS NULL AND e.reversed_by IS NULL
         ORDER BY e.created_at, e.id LIMIT 1`,
       sourceType,
       sourceId
@@ -379,7 +392,7 @@ const createLedger = (x: Context): LedgerApi => {
     if (value.id === null)
       throw new TypeError("ledger.update: id and version are required");
     return x.tx(() => {
-      const current = needEntry(value.id);
+      const current = openEntry(value.id);
       const date = value.date ?? current.date;
       // A month that followed the old day follows the new one.
       const month =
@@ -421,9 +434,44 @@ const createLedger = (x: Context): LedgerApi => {
     });
   };
 
+  /** The entry stays on its day; a row with the opposite amount is added today. */
+  const reverse = (row: EntryRow, version: number, today: string): void => {
+    const month = monthOf(today);
+    const { id } = stores.ledgerEntry.insert({
+      staff_id: row.staff_id,
+      kind: row.kind,
+      date: today,
+      // Counted in a month ahead, it is taken back in that month.
+      month: row.month > month ? row.month : month,
+      amount: -row.amount,
+      description: row.description,
+      expense_type: row.expense_type,
+      payment_method: row.payment_method,
+      source_type: row.source_type,
+      source_id: row.source_id,
+      cash_movement_id: null,
+      reversal_of: row.id,
+    });
+    stores.ledgerEntry.update(row.id, version, { reversed_by: id });
+    for (const [at, created] of [
+      [row.id, false],
+      [id as string, true],
+    ] as const)
+      x.emit({
+        type: "employee.ledger.saved",
+        entry: toEntry(entryRow(at) as EntryRow),
+        created,
+      });
+  };
+
   const remove: LedgerApi["remove"] = (id, version) => {
     x.tx(() => {
-      const row = needEntry(id);
+      const row = openEntry(id);
+      const today = x.today();
+      if (row.kind !== "commission" && row.date < today) {
+        reverse(row, version, today);
+        return;
+      }
       const removed = stores.ledgerEntry.remove(row.id, version) as EntryRow;
       x.emit({
         type: "employee.ledger.removed",

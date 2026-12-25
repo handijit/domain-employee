@@ -44,6 +44,8 @@ const EMPLOYEE_TEXTS = {
       "Prim satırı onaylı aylık primden gelir; silinemez ve elle değiştirilmez.",
     postedEntry:
       "Bu hareketi program işledi; kaynağındaki kayıttan düzeltilir, buradan silinmez.",
+    reversedEntry:
+      "Bu hareket iptal edilmiş; yeniden silinmez ve değiştirilmez.",
     ledgerSourceTaken:
       "Bu kayıt {name} hesabına zaten işlenmiş; aynı kayıt iki kez işlenmez.",
   },
@@ -137,6 +139,8 @@ const EMPLOYEE_TEXTS = {
     category: "Personel",
     movementNote: "{kind} · {name}",
     reversal: "{kind} silindi · {name}",
+    /** The row that takes an entry back on a later day. */
+    cancelled: "{kind} iptali",
     commissionNote: "{kind} · {period}",
     /** The accrued salary's name among the movements. */
     salary: "Maaş",

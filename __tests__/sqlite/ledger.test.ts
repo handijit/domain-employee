@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import { EMPLOYEE_TEXTS } from "../../lib/index";
+import type { LedgerEntry } from "../../lib/index";
 import { missingId, openService, refusal } from "../support/db";
 
 const t = EMPLOYEE_TEXTS;
@@ -956,6 +957,64 @@ describe("tips and rent", () => {
       refusal(() => ledger.record({ ...on, kind: "rent_charge", amount: -5 }))
         .fields
     ).toEqual(["amount"]);
+  });
+
+  test("an entry taken back on a later day: its version, its month and its events", () => {
+    const { ledger, ali, events } = withAli();
+    const entry = ledger.record({
+      staffId: ali.id,
+      kind: "own_expense",
+      expenseType: "job",
+      date: "2026-11-05",
+      // Counted in a month ahead of today.
+      month: "2026-12",
+      amount: tl(80),
+      description: "Conta",
+      sourceType: "salon.expense",
+      sourceId: "e1",
+    });
+    expect(
+      refusal(() => {
+        ledger.remove(entry.id, 9);
+      }).code
+    ).toBe("VERSION_CONFLICT");
+    expect(ledger.entries().total).toBe(1);
+
+    ledger.remove(entry.id, entry.version);
+    const { rows } = ledger.entries();
+    const [reversal, kept] = rows as [LedgerEntry, LedgerEntry];
+    expect(kept).toMatchObject({ id: entry.id, reversedBy: reversal.id });
+    expect(reversal).toMatchObject({
+      date: "2026-11-12",
+      month: "2026-12",
+      kind: "own_expense",
+      expenseType: "job",
+      amount: -tl(80),
+      effect: -tl(80),
+      description: "Conta",
+      sourceType: "salon.expense",
+      sourceId: "e1",
+      cashMovementId: null,
+      reversalOf: entry.id,
+      reversedBy: null,
+    });
+    expect(ledger.balance({ staffId: ali.id, month: "2026-12" })).toMatchObject(
+      { ownExpenses: 0, remaining: 0 }
+    );
+    expect(events.slice(-2)).toEqual([
+      { type: "employee.ledger.saved", entry: kept, created: false },
+      { type: "employee.ledger.saved", entry: reversal, created: true },
+    ]);
+    for (const { id, version } of rows) {
+      expect(
+        refusal(() => {
+          ledger.remove(id, version);
+        })
+      ).toMatchObject({ code: "BLOCKED", reason: "reversedEntry" });
+      expect(
+        refusal(() => ledger.update({ id, version, amount: 5 })).reason
+      ).toBe("reversedEntry");
+    }
   });
 
   test("bySource finds the live entry a record posted", () => {

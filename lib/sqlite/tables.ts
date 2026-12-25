@@ -188,10 +188,21 @@ const ledgerEntry = defineTable({
       nullable: true,
       specName: "kasa_hareketi_id",
     },
+    reversal_of: {
+      type: "id",
+      nullable: true,
+      references: "employee_ledger_entry",
+      specName: "ters_kayit_id",
+    },
+    reversed_by: {
+      type: "id",
+      nullable: true,
+      references: "employee_ledger_entry",
+    },
   },
   search: ["description"],
   description:
-    "An entry of a staff member's ledger (tek hesap): a commission, an own job expense (owed back), a business expense for the person (a cost only), an advance or partial payment, a salary payment, or a signed adjustment; an expense's type, a payment's method, the engine's record that posted it and its cash movement by id.",
+    "An entry of a staff member's ledger (tek hesap): a commission, an own job expense (owed back), a business expense for the person (a cost only), an advance or partial payment, a salary payment, or a signed adjustment; an expense's type, a payment's method, the engine's record that posted it and its cash movement by id. One taken back on a later day stays, with a row of the opposite amount on that day.",
 });
 
 const EMPLOYEE_TABLES = {

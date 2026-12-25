@@ -108,8 +108,9 @@ const allPages = <T>(
  *
  * Money moves through `money`: every payment and every expense the business pays goes out, rent
  * the person pays comes in, and the entry keeps the movement's id. Removing an entry takes its
- * movement back; an entry is never edited in place. An entry the engine posted for a record of
- * its own is one per source and goes only with that record (`unpost`).
+ * movement back; an entry is never edited in place. Taken back on a later day than its own, the
+ * entry stays and a row with the opposite amount is added today, as the till's is. An entry the
+ * engine posted for a record of its own is one per source and goes only with that record (`unpost`).
  */
 const createStaffAccount = (
   context: DataContext,
@@ -211,7 +212,12 @@ const createStaffAccount = (
         id: entry.id,
         version: entry.version,
         kind: entry.kind,
-        kindLabel: labels.ledgerKind[entry.kind],
+        kindLabel:
+          entry.reversalOf === null
+            ? labels.ledgerKind[entry.kind]
+            : fillText(words.cancelled, {
+                kind: labels.ledgerKind[entry.kind],
+              }),
         date: entry.date,
         month: entry.month,
         description: entry.description,
@@ -224,7 +230,11 @@ const createStaffAccount = (
         method: entry.paymentMethod,
         amount: entry.amount,
         signed: entry.effect,
-        isRemovable: entry.kind !== "commission" && entry.sourceType === null,
+        isRemovable:
+          entry.kind !== "commission" &&
+          entry.sourceType === null &&
+          entry.reversalOf === null &&
+          entry.reversedBy === null,
       }));
     // Within a month the salary comes first (on its first day), then the entries by their day.
     let remaining = opening;
@@ -487,6 +497,8 @@ const createStaffAccount = (
       if (entry.kind === "commission")
         throw employeeError(texts, "commissionEntry");
       if (entry.sourceType !== null) throw employeeError(texts, "postedEntry");
+      if (entry.reversedBy !== null)
+        throw employeeError(texts, "reversedEntry");
       take(entry, version);
     },
     post: record,

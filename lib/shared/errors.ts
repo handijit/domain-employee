@@ -56,6 +56,7 @@ const EMPLOYEE_REFUSAL_CODES: Readonly<
   staffInUse: "BLOCKED",
   commissionEntry: "BLOCKED",
   postedEntry: "BLOCKED",
+  reversedEntry: "BLOCKED",
 });
 
 /** The field errors of a form: field name to the sentence shown under it. */

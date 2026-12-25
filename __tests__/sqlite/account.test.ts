@@ -454,7 +454,8 @@ describe("tips and the rent of a place", () => {
       ).toEqual({ code: "BLOCKED", reason, fields: [] });
     expect(world.account.unpost("salon.tip", "t1")).toBe(true);
     expect(world.account.unpost("salon.tip", "t1")).toBe(false);
-    expect(world.service.ledger.get(tip.id)).toBeNull();
+    // The tip was of an earlier day: it stays, and comes off today.
+    expect(world.service.ledger.get(tip.id)?.reversedBy).toBeTypeOf("string");
     // The same period twice is refused whole.
     expect(
       refusal(() => {
@@ -466,6 +467,142 @@ describe("tips and the rent of a place", () => {
         });
       }).reason
     ).toBe("ledgerSourceTaken");
+  });
+});
+
+describe("an entry taken back", () => {
+  const at = (day: string): string => `${day}T09:00:00.000Z`;
+
+  test("on a later day it stays on its own and comes off that day, once", () => {
+    const world = openAccount({ start: DECEMBER });
+    const usta = hire(world);
+    world.setNow(at("2026-12-20"));
+    const advance = world.account.pay({
+      staffId: usta,
+      kind: "advance",
+      amount: tl(5_000),
+      date: "2026-12-20",
+      method: "cash",
+      description: "Bayram",
+    });
+    const meal = world.account.expense({
+      staffId: usta,
+      paidBy: "business",
+      expenseType: "meal",
+      amount: tl(200),
+      date: "2026-12-20",
+      method: "transfer",
+    });
+    const december = () => world.account.ledger(usta, "2026-12");
+    const before = december();
+
+    world.setNow(at("2027-01-05"));
+    world.account.removeEntry(advance.id, advance.version);
+    world.account.removeEntry(meal.id, meal.version);
+    expect(world.money.reversed.map(({ id }) => id)).toEqual([
+      advance.cashMovementId,
+      meal.cashMovementId,
+    ]);
+    // December reads as it did; only its "Sil" is gone.
+    expect(december()).toEqual({
+      ...before,
+      rows: before.rows.map((row) => ({
+        ...row,
+        version: row.version === null ? null : row.version + 1,
+        isRemovable: false,
+      })),
+    });
+    const january = world.account.ledger(usta, "2027-01");
+    expect(january.opening).toBe(tl(25_000));
+    expect(january.rows.slice(1)).toMatchObject([
+      {
+        date: "2027-01-05",
+        kind: "advance",
+        kindLabel: "Avans / ara ödeme iptali",
+        description: "Bayram",
+        paymentMethod: "Nakit",
+        amount: -tl(5_000),
+        signed: tl(5_000),
+        remaining: tl(60_000),
+        isRemovable: false,
+      },
+      {
+        kindLabel: "İşletme masrafı iptali",
+        expenseType: "Yemek",
+        signed: 0,
+        isRemovable: false,
+      },
+    ]);
+    expect(january.totals).toMatchObject({
+      paid: -tl(5_000),
+      businessExpenses: -tl(200),
+      remaining: tl(60_000),
+    });
+    expect(world.account.statement(usta, "2027-01").rows[1]).toMatchObject({
+      kindLabel: "Avans / ara ödeme iptali",
+      signed: tl(5_000),
+    });
+
+    // Neither the entry nor its counter-row is taken back again.
+    for (const row of [before.rows[1], january.rows[1]]) {
+      const entry = world.service.ledger.get(row?.id as string);
+      expect(
+        world.refused("personnel.entry.remove", {
+          id: entry?.id,
+          version: entry?.version,
+        })
+      ).toEqual({ code: "BLOCKED", reason: "reversedEntry", fields: [] });
+    }
+    expect(world.money.reversed).toHaveLength(2);
+  });
+
+  test("on its own day it leaves no trace", () => {
+    const world = openAccount({ start: DECEMBER });
+    const usta = hire(world);
+    world.setNow(at("2026-12-20"));
+    const advance = world.account.pay({
+      staffId: usta,
+      kind: "advance",
+      amount: tl(5_000),
+      date: "2026-12-20",
+      method: "cash",
+    });
+    world.account.removeEntry(advance.id, advance.version);
+    expect(world.service.ledger.entries().rows).toEqual([]);
+  });
+
+  test("a record's entry may be posted again and taken back again", () => {
+    const world = openAccount({ start: DECEMBER });
+    const usta = hire(world);
+    const tip = (date: string) =>
+      world.account.postOnce({
+        staffId: usta,
+        kind: "tip",
+        amount: tl(50),
+        date,
+        sourceType: "salon.tip",
+        sourceId: "t1",
+      });
+    world.setNow(at("2026-12-20"));
+    tip("2026-12-20");
+    world.setNow(at("2026-12-21"));
+    expect(world.account.unpost("salon.tip", "t1")).toBe(true);
+    expect(world.account.unpost("salon.tip", "t1")).toBe(false);
+    expect(tip("2026-12-21")).not.toBeNull();
+    expect(tip("2026-12-21")).toBeNull();
+    world.setNow(at("2026-12-22"));
+    expect(world.account.unpost("salon.tip", "t1")).toBe(true);
+    expect(
+      world.account
+        .ledger(usta, "2026-12")
+        .rows.slice(1)
+        .map((row) => [row.date, row.kindLabel, row.signed])
+    ).toEqual([
+      ["2026-12-20", "Bahşiş", tl(50)],
+      ["2026-12-21", "Bahşiş iptali", -tl(50)],
+      ["2026-12-21", "Bahşiş", tl(50)],
+      ["2026-12-22", "Bahşiş iptali", -tl(50)],
+    ]);
   });
 });
 

@@ -100,6 +100,14 @@ const STAFF_SCREEN_TEXTS = {
     removePaid: "Hareket hesaptan çıkar; {where} ters kayıtla geri döner.",
     removeReceived: "Hareket hesaptan çıkar; para {where} ters kayıtla çıkar.",
     removed: "{kind} silindi.",
+    /** The same for an entry of an earlier day: it stays, and is taken back today. */
+    cancelEntry:
+      "Hareket kendi gününde kalır; bugüne iptal satırı yazılır ve kalan alacak buna göre değişir.",
+    cancelPaid:
+      "Hareket kendi gününde kalır, bugüne iptal satırı yazılır; {where} ters kayıtla geri döner.",
+    cancelReceived:
+      "Hareket kendi gününde kalır, bugüne iptal satırı yazılır; para {where} ters kayıtla çıkar.",
+    cancelled: "{kind} iptal edildi.",
   },
   salary: {
     title: "Aylık net maaş",
