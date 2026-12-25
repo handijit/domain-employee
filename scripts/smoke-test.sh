@@ -76,7 +76,7 @@ const { createMemoryUsers } = require("@handijitcom/domain-employee/testing");
 
 if (validateStaffInput({ contactId: "" }, EMPLOYEE_TEXTS).fields.contactId !== EMPLOYEE_TEXTS.fields.required)
   throw new Error("CJS: the pure entry is broken");
-if (EMPLOYEE_SCHEMA_VERSION !== 4 || EMPLOYEE_MODULE.after[0] !== "party" || typeof createMemoryUsers().add !== "function")
+if (EMPLOYEE_SCHEMA_VERSION !== 5 || EMPLOYEE_MODULE.after[0] !== "party" || typeof createMemoryUsers().add !== "function")
   throw new Error("CJS: the sqlite or testing entry is broken");
 const html = renderToStaticMarkup(createElement(AppKitProvider, null,
   createElement(StaffProvider, { call: () => Promise.reject(new Error("no bridge")) }, createElement(StaffSettings))));
