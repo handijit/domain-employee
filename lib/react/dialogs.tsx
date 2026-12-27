@@ -45,41 +45,46 @@ const isBlank = (amount: number | null): boolean =>
   amount === null || amount === 0;
 
 /**
- * What the person is owed at the end of a day's month, asked for again whenever the person or the
- * day changes; an answer to an earlier question is dropped.
+ * An amount that follows what the person is owed at the end of a day's month until it is typed.
+ * Worked out from the last question's answer, never copied: another person, day or kind takes the
+ * suggestion away at once, and an answer to an earlier question is dropped.
  */
-const useRemaining = (
-  onAnswer: (remaining: number) => void
+const useSuggestedAmount = (
+  suggestionOf: (remaining: number) => number
 ): {
+  readonly amount: number | null;
+  readonly setAmount: (amount: number | null) => void;
   readonly remaining: number | null;
+  /** Asks for what is left; without a person or a day nothing is suggested. */
   readonly ask: (staffId: string, day: string) => void;
 } => {
   const { call, channels } = useStaffScreens();
   const [remaining, setRemaining] = useState<number | null>(null);
+  /** What the user wrote; undefined until they do. */
+  const [typed, setTyped] = useState<number | null | undefined>(undefined);
   const turn = useRef(0);
   const ask = (staffId: string, day: string): void => {
     turn.current += 1;
     const asked = turn.current;
-    if (staffId === "" || day === "") {
-      setRemaining(null);
-      return;
-    }
+    setRemaining(null);
+    // An amount they emptied follows the next choice again.
+    if (typed === null) setTyped(undefined);
+    if (staffId === "" || day === "") return;
     void call<StaffPerson>(channels.person, {
       staff: staffId,
       month: monthOf(day),
     }).then(
       ({ figures }) => {
-        if (asked !== turn.current) return;
-        setRemaining(figures.remaining);
-        onAnswer(figures.remaining);
+        if (asked === turn.current) setRemaining(figures.remaining);
       },
-      // Only a suggestion: the payment is entered without it.
-      () => {
-        if (asked === turn.current) setRemaining(null);
-      }
+      // Only a suggestion: the amount is entered without it.
+      () => undefined
     );
   };
-  return { remaining, ask };
+  const suggested = remaining === null ? 0 : suggestionOf(remaining);
+  const amount =
+    typed === undefined ? (suggested > 0 ? suggested : null) : typed;
+  return { amount, setAmount: setTyped, remaining, ask };
 };
 
 /**
@@ -95,7 +100,6 @@ const StaffPaymentDialog = ({
   const t = texts.payment;
   const [staffId, setStaffId] = useState(fixed ?? "");
   const [kind, setKind] = useState<StaffPayInput["kind"]>("advance");
-  const [amount, setAmount] = useState<number | null>(null);
   const [date, setDate] = useState(today);
   const [method, setMethod] = useState<PaymentMethod>("cash");
   const { errors, error, isSaving, save } = useSave([
@@ -103,12 +107,12 @@ const StaffPaymentDialog = ({
     "amount",
     "date",
   ]);
-  const { remaining, ask } = useRemaining((left) => {
-    if (left > 0) setAmount(left);
-  });
-  const suggest = (who: string, what: string, day: string): void => {
-    if (what === "salary_payment") ask(who, day);
-  };
+  const { amount, setAmount, remaining, ask } = useSuggestedAmount(
+    (left) => left
+  );
+  // Only a salary is what is left; an advance suggests nothing.
+  const suggest = (who: string, what: string, day: string): void =>
+    ask(what === "salary_payment" ? who : "", day);
   const submit = (): Promise<void> =>
     save(
       {
@@ -173,7 +177,7 @@ const StaffPaymentDialog = ({
           onChange={setAmount}
           error={errors.amount}
           hint={
-            kind !== "salary_payment" || remaining === null
+            remaining === null
               ? undefined
               : say(remaining < 0 ? t.owing : t.left, {
                   amount: formatMoney(Math.abs(remaining)),
@@ -402,7 +406,6 @@ const StaffRentDialog = ({
   const { call, channels, texts, say, today } = useStaffScreens();
   const t = texts.rent;
   const [staffId, setStaffId] = useState(fixed ?? "");
-  const [amount, setAmount] = useState<number | null>(null);
   const [date, setDate] = useState(today);
   const [method, setMethod] = useState<PaymentMethod>("cash");
   const { errors, error, isSaving, save } = useSave([
@@ -410,10 +413,10 @@ const StaffRentDialog = ({
     "amount",
     "date",
   ]);
-  const { remaining, ask } = useRemaining((left) => {
-    // What the person owes is what they come to pay.
-    if (left < 0) setAmount(-left);
-  });
+  // What the person owes is what they come to pay.
+  const { amount, setAmount, remaining, ask } = useSuggestedAmount(
+    (left) => -left
+  );
   const askFirst = useRef(ask);
   const firstDay = useRef(date);
   useEffect(() => {
@@ -480,7 +483,10 @@ const StaffRentDialog = ({
           label={texts.common.day}
           value={date}
           error={errors.date}
-          onChange={setDate}
+          onChange={(day) => {
+            setDate(day);
+            ask(staffId, day);
+          }}
         />
         <ChoiceField
           label={texts.common.method}

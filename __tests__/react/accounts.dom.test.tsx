@@ -445,6 +445,7 @@ test("a payment suggests what is left of the day's month; a late answer is dropp
   await waitFor(() => {
     expect(screen.queryByText(/Kalan alacak/)).toBeNull();
   });
+  type(/Tutar/, "30.000,00");
   // A refusal of the whole payment stands over the buttons, one of a field under it.
   world.fail(
     "personnel.payment.record",
@@ -537,6 +538,104 @@ test("someone in debt: the payment says it, the rent dialog offers it", async ()
     expect(onSaved).toHaveBeenCalledTimes(1);
   });
   expect(world.account.person(ali).figures.remaining).toBe(0);
+});
+
+const amountField = (): string =>
+  screen.getByLabelText<HTMLInputElement>(/Tutar/).value;
+
+test("a payment's suggestion goes with its person, day and kind; a typed amount stays", async () => {
+  const world = screenWorld();
+  hire(world, "Ali Alacaklı");
+  hire(world, "Veli Yok", 0);
+  mount(world, <StaffPaymentDialog onClose={vi.fn()} onSaved={vi.fn()} />);
+  press("Maaş ödemesi");
+  await choose(/^Personel/, "Ali Alacaklı");
+  await waitFor(() => {
+    expect(amountField()).toBe("60.000,00");
+  });
+  // Another person who is owed nothing: the first one's amount is not paid to them.
+  await choose(/^Personel/, "Veli Yok");
+  expect(amountField()).toBe("");
+  await screen.findByText("Kalan alacak 0,00 TL.");
+  expect(amountField()).toBe("");
+  click("Ödemeyi kaydet");
+  await screen.findByText("Tutarı yazın.");
+  expect(world.lastInput("personnel.payment.record")).toBeUndefined();
+  // One whose account cannot be read: nothing is suggested.
+  await choose(/^Personel/, "Ali Alacaklı");
+  await waitFor(() => {
+    expect(amountField()).toBe("60.000,00");
+  });
+  world.fail("personnel.person");
+  await choose(/^Personel/, "Veli Yok");
+  await waitFor(() => {
+    expect(screen.queryByText(/Kalan alacak/)).toBeNull();
+  });
+  expect(amountField()).toBe("");
+  // An advance is not a salary: neither the shown suggestion nor a late answer fills it.
+  await choose(/^Personel/, "Ali Alacaklı");
+  await waitFor(() => {
+    expect(amountField()).toBe("60.000,00");
+  });
+  press("Avans / ara ödeme");
+  expect(amountField()).toBe("");
+  press("Maaş ödemesi");
+  press("Avans / ara ödeme");
+  await new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+  expect(amountField()).toBe("");
+  // What was typed is the user's own.
+  type(/Tutar/, "500,00");
+  press("Maaş ödemesi");
+  await screen.findByText("Kalan alacak 60.000,00 TL.");
+  expect(amountField()).toBe("500,00");
+  await choose(/^Personel/, "Veli Yok");
+  await screen.findByText("Kalan alacak 0,00 TL.");
+  expect(amountField()).toBe("500,00");
+  // Emptied, it follows the next choice again.
+  type(/Tutar/, "");
+  expect(amountField()).toBe("");
+  await choose(/^Personel/, "Ali Alacaklı");
+  await waitFor(() => {
+    expect(amountField()).toBe("60.000,00");
+  });
+});
+
+test("a rent's suggestion goes with its person and its day", async () => {
+  const world = screenWorld();
+  const ali = hire(world, "Ali Borçlu", 0);
+  hire(world, "Veli Yok", 0);
+  world.account.adjust({
+    staffId: ali,
+    month: "2026-12",
+    amount: -tl(700),
+    description: "Devir",
+  });
+  mount(world, <StaffRentDialog onClose={vi.fn()} onSaved={vi.fn()} />);
+  await choose(/^Personel/, "Ali Borçlu");
+  await waitFor(() => {
+    expect(amountField()).toBe("700,00");
+  });
+  await choose(/^Personel/, "Veli Yok");
+  expect(amountField()).toBe("");
+  await new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+  expect(amountField()).toBe("");
+  await choose(/^Personel/, "Ali Borçlu");
+  await waitFor(() => {
+    expect(amountField()).toBe("700,00");
+  });
+  // Nothing was owed at the end of November yet.
+  type(/Gün/, "2026-11-30");
+  await waitFor(() => {
+    expect(world.lastInput("personnel.person")).toEqual({
+      staff: ali,
+      month: "2026-11",
+    });
+  });
+  expect(amountField()).toBe("");
 });
 
 test("a rent dialog without a person or an amount", async () => {

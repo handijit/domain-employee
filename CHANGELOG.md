@@ -6,6 +6,15 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-12-27
+
+### Fixed
+
+- `StaffPaymentDialog` and `StaffRentDialog`: the suggested amount goes with the person, the day and the kind it was
+  suggested for. After choosing A and then B, A's amount stayed in the field when B was owed nothing or could not be
+  read, and could be paid to B. An amount that was typed stays; an advance no longer keeps the salary's suggestion.
+- `StaffRentDialog` asks again when the day changes, as the payment does.
+
 ## [1.8.0] - 2026-12-25
 
 ### Added
