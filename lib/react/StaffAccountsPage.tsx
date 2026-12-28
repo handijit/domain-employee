@@ -82,14 +82,7 @@ const StaffAccountsPage = ({
             setDialog("payment");
           },
         }}
-        actions={
-          <MonthPicker
-            value={month}
-            onChange={(chosen) => {
-              setMonth(chosen as string);
-            }}
-          />
-        }
+        actions={<MonthPicker value={month} onChange={setMonth} />}
         moreActions={[
           {
             id: "expense",

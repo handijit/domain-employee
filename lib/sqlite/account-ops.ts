@@ -1,4 +1,5 @@
 import { fillText, mergeTexts } from "@handijitcom/app-kit";
+import type { Period } from "@handijitcom/app-kit";
 import { isCalendarDate } from "@handijitcom/data";
 import type { FieldIssue } from "@handijitcom/data";
 import {
@@ -121,6 +122,22 @@ const createReader = (texts: EmployeeTexts) => {
           (value) => typeof value === "string" && isCalendarDate(value),
           t.invalidDay
         ),
+      /** `from` and `to`, either left open by null; null when neither is sent. */
+      range: (): Period | null => {
+        if (given["from"] === undefined && given["to"] === undefined)
+          return null;
+        const day = (field: "from" | "to"): string | null =>
+          when<string | undefined>(
+            field,
+            (value) => typeof value === "string" && isCalendarDate(value),
+            t.invalidDay,
+            true
+          ) ?? null;
+        const [from, to] = [day("from"), day("to")];
+        if (from !== null && to !== null && from > to)
+          refuse("to", t.invalidDay);
+        return { from, to };
+      },
       choice: <T extends string>(
         field: string,
         options: readonly T[],
@@ -227,8 +244,10 @@ const staffAccountOps = (
       input: input((read) => ({
         staff: read.id("staff"),
         month: read.month("month", true),
+        range: read.range(),
       })),
-      run: ({ staff, month }) => answered(() => account.ledger(staff, month)),
+      run: ({ staff, month, range }) =>
+        answered(() => account.ledger(staff, month ?? range)),
     }),
     [channels.hire]: operation({
       input: input((read, given) => ({

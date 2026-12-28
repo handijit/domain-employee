@@ -1,4 +1,11 @@
-import { ContentCard, TableCard } from "@handijitcom/app-kit/react";
+import { EVERY_DAY } from "@handijitcom/app-kit";
+import type { Period } from "@handijitcom/app-kit";
+import {
+  ContentCard,
+  PeriodPicker,
+  TableCard,
+} from "@handijitcom/app-kit/react";
+import { endOfMonth } from "@handijitcom/date";
 import { monthOf } from "@handijitcom/domain-employee";
 import type {
   StaffAccountView,
@@ -22,15 +29,19 @@ import { useCallback, useState } from "react";
 import type { ReactElement } from "react";
 
 import { StaffSalaryDialog } from "./dialogs";
-import { monthLabel, MonthPicker, remainingText } from "./fields";
+import { monthLabel, remainingText } from "./fields";
 import { messageOf, useLoad } from "./requests";
 import { useStaffScreens } from "./StaffProvider";
 
 /** A person's account as a page holds it (`useStaffAccount`). */
 type StaffAccountState = {
   readonly staffId: string;
-  /** The month shown; null is every month. */
+  /** The days whose movements are shown, for the printed statement too; every day to begin with. */
+  readonly range: Period;
+  readonly setRange: (range: Period) => void;
+  /** The month shown when the days are exactly one month (this one up to today); null otherwise. */
   readonly month: string | null;
+  /** Shows a month; null shows every day. */
   readonly setMonth: (month: string | null) => void;
   readonly person: StaffPerson | null;
   readonly ledger: StaffAccountView | null;
@@ -41,23 +52,39 @@ type StaffAccountState = {
   readonly reload: () => void;
 };
 
+/** The month the days are, from its first to its last or, of this month, to today. */
+const wholeMonthOf = ({ from, to }: Period, today: string): string | null => {
+  if (from === null || to === null || !from.endsWith("-01")) return null;
+  const month = monthOf(from);
+  return to === endOfMonth(from) || (to === today && monthOf(to) === month)
+    ? month
+    : null;
+};
+
 /**
- * Reads a person and their movements of the chosen month (this month first), for a record page's
- * heading, `StaffAccountTab` and `StaffSalariesCard`.
+ * Reads a person and their movements of the chosen days (every one first), for a record page's
+ * heading, `StaffAccountTab` and `StaffSalariesCard`. The figures are a month's: the one the days
+ * end in, and never one that has not come.
  */
 const useStaffAccount = (staffId: string): StaffAccountState => {
   const { call, channels, today } = useStaffScreens();
-  const [month, setMonth] = useState<string | null>(() => monthOf(today()));
-  const key = JSON.stringify([staffId, month]);
-  const person = useLoad(key, () =>
-    call<StaffPerson>(channels.person, {
-      staff: staffId,
-      month: month ?? monthOf(today()),
-    })
+  const [range, setRange] = useState<Period>(EVERY_DAY);
+  const day = today();
+  const end = range.to === null || range.to > day ? day : range.to;
+  const month = monthOf(end);
+  const person = useLoad(JSON.stringify([staffId, month]), () =>
+    call<StaffPerson>(channels.person, { staff: staffId, month })
   );
-  const ledger = useLoad(key, () =>
-    call<StaffAccountView>(channels.ledger, { staff: staffId, month })
+  const ledger = useLoad(JSON.stringify([staffId, range]), () =>
+    call<StaffAccountView>(channels.ledger, { staff: staffId, ...range })
   );
+  const setMonth = useCallback((next: string | null): void => {
+    setRange(
+      next === null
+        ? EVERY_DAY
+        : { from: `${next}-01`, to: endOfMonth(`${next}-01`) }
+    );
+  }, []);
   const { reload: reloadPerson } = person;
   const { reload: reloadLedger } = ledger;
   const reload = useCallback(() => {
@@ -66,7 +93,9 @@ const useStaffAccount = (staffId: string): StaffAccountState => {
   }, [reloadPerson, reloadLedger]);
   return {
     staffId,
-    month,
+    range,
+    setRange,
+    month: wholeMonthOf(range, day),
     setMonth,
     person: person.data,
     ledger: ledger.data,
@@ -139,7 +168,8 @@ const StaffAccountTab = ({
   const { call, channels, texts, say } = screens;
   const t = texts.account;
   const [removing, setRemoving] = useState<StaffMovement | null>(null);
-  const { person, ledger, month, setMonth, reload } = account;
+  const { person, ledger, range, setRange, reload } = account;
+  const isEveryDay = range.from === null && range.to === null;
 
   /** One of an earlier day stays there and is taken back today. */
   const isPast = ({ date }: StaffMovement): boolean => date < screens.today();
@@ -198,7 +228,13 @@ const StaffAccountTab = ({
       {person === null ? null : <FiguresCard figures={person.figures} />}
       <TableCard
         title={t.movements}
-        toolbar={<MonthPicker value={month} onChange={setMonth} withAll />}
+        toolbar={
+          <PeriodPicker
+            value={range}
+            onChange={setRange}
+            today={screens.today()}
+          />
+        }
         totals={
           ledger === null ? undefined : <TotalsList items={totalsOf(ledger)} />
         }
@@ -208,7 +244,7 @@ const StaffAccountTab = ({
           label={t.movements}
           rows={[...(ledger?.rows ?? [])]}
           getRowKey={(row) => row.id ?? `salary-${row.month}`}
-          emptyMessage={month === null ? t.emptyAll : t.emptyMonth}
+          emptyMessage={isEveryDay ? t.emptyAll : t.emptyMonth}
           columns={[
             {
               key: "date",

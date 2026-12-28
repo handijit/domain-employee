@@ -241,6 +241,16 @@ test("a person's month: figures, movements, a removal and the salary", async () 
   mount(world, <Page staffId={ali} onChanged={onChanged} />);
   expect(screen.getByText("Yükleniyor")).toBeTruthy();
   await screen.findByRole("heading", { name: "Ali Yılmaz" });
+  // It opens with every movement there is; the figures are this month's.
+  await waitFor(() => {
+    expect(cells("Hareketler")).toHaveLength(5);
+  });
+  expect(world.lastInput("personnel.ledger")).toEqual({
+    staff: ali,
+    from: null,
+    to: null,
+  });
+  await choose("Dönem", "Bu ay");
   await screen.findByText("Önceki aylardan devreden 30.000,00 TL");
   expect(cells("Hareketler").map((row) => row.slice(1, 5))).toEqual([
     ["Maaş", "–", "30.000,00 TL", "60.000,00 TL"],
@@ -305,7 +315,7 @@ test("a person's month: figures, movements, a removal and the salary", async () 
   );
   expect(screen.queryByTestId("staff-entry-remove")).toBeNull();
 
-  await choose("Ay", "Tümü");
+  click("Tümünü göster");
   await waitFor(() => {
     expect(cells("Hareketler")).toHaveLength(6);
   });
@@ -348,9 +358,9 @@ test("a rented place: the rent's figures, the debt in words and a rent taken bac
   const world = screenWorld();
   const ali = hire(world, "Ali", 0);
   const empty = mount(world, <Page staffId={ali} />, { hasRent: true });
-  await screen.findByText("Bu ayda hareket yok.");
-  await choose("Ay", "Tümü");
-  await screen.findByText("Hareket yok.");
+  await screen.findByText("Henüz hareket yok.");
+  await choose("Dönem", "Geçen ay");
+  await screen.findByText("Bu dönemde hareket yok.");
   empty.unmount();
   world.account.post({
     staffId: ali,
@@ -759,6 +769,62 @@ test("a correction takes an amount below zero and its reason", async () => {
     amount: -tl(2_500),
     description: "Kıst maaş",
   });
+});
+
+test("a page that asks for a month gets its days, and is told the month they are", async () => {
+  const world = screenWorld();
+  const ali = hire(world, "Ali Yılmaz");
+  const today = "2026-12-15";
+  const thisMonth = "2026-12";
+  const Months = () => {
+    const { month, setMonth, setRange } = useStaffAccount(ali);
+    const days = (from: string | null, to: string | null) => (
+      <button type="button" onClick={() => setRange({ from, to })}>
+        {`${from ?? ""}/${to ?? ""}`}
+      </button>
+    );
+    return (
+      <>
+        <output aria-label="Ay">{month ?? "ay değil"}</output>
+        <button type="button" onClick={() => setMonth("2026-11")}>
+          Kasım
+        </button>
+        <button type="button" onClick={() => setMonth(null)}>
+          Hepsi
+        </button>
+        {days(`${thisMonth}-01`, today)}
+        {days("2026-11-01", today)}
+        {days("2026-11-01", "2026-11-10")}
+        {days("2026-11-02", "2026-11-30")}
+        {days("2026-11-01", null)}
+      </>
+    );
+  };
+  mount(world, <Months />);
+  const shown = async (
+    name: string,
+    month: string,
+    ledger: { from: string | null; to: string | null }
+  ): Promise<void> => {
+    fireEvent.click(screen.getByRole("button", { name }));
+    await waitFor(() => {
+      expect(world.lastInput("personnel.ledger")).toEqual({
+        staff: ali,
+        ...ledger,
+      });
+    });
+    expect(screen.getByLabelText("Ay").textContent).toBe(month);
+  };
+  await shown("Kasım", "2026-11", { from: "2026-11-01", to: "2026-11-30" });
+  await shown("Hepsi", "ay değil", { from: null, to: null });
+  for (const [from, to, month] of [
+    [`${thisMonth}-01`, today, thisMonth],
+    ["2026-11-01", today, "ay değil"],
+    ["2026-11-01", "2026-11-10", "ay değil"],
+    ["2026-11-02", "2026-11-30", "ay değil"],
+    ["2026-11-01", null, "ay değil"],
+  ] as const)
+    await shown(`${from}/${to ?? ""}`, month, { from, to });
 });
 
 test("outside a StaffProvider a screen says what is missing", () => {

@@ -1,4 +1,10 @@
-import { fillText, mergeTexts, todayIso } from "@handijitcom/app-kit";
+import {
+  fillText,
+  mergeTexts,
+  periodText,
+  todayIso,
+} from "@handijitcom/app-kit";
+import type { Period } from "@handijitcom/app-kit";
 import type { DataContext } from "@handijitcom/data/sqlite";
 import { MONTH_NAMES } from "@handijitcom/date";
 import type { ContactId } from "@handijitcom/domain-party";
@@ -18,6 +24,7 @@ import type {
   PaymentMethod,
   Staff,
   StaffAccount,
+  StaffAccountDays,
   StaffAccountView,
   StaffFigures,
   StaffMovement,
@@ -80,6 +87,25 @@ const monthName = (month: string): string =>
 /** What a month did to what the person is owed. */
 const changeOf = (month: LedgerMonth): number =>
   month.entitlement - month.rentCharged + month.rentPaid - month.paid;
+
+/** The total of the account a movement counts in, as `ledger.months` adds it up. */
+const TOTAL_OF: Readonly<
+  Record<
+    StaffMovement["kind"],
+    keyof Omit<StaffAccountView["totals"], "remaining">
+  >
+> = {
+  salary: "entitlement",
+  commission: "entitlement",
+  tip: "entitlement",
+  own_expense: "entitlement",
+  adjustment: "entitlement",
+  advance: "paid",
+  salary_payment: "paid",
+  business_expense: "businessExpenses",
+  rent_charge: "rentCharged",
+  rent_payment: "rentPaid",
+};
 
 const joined = (parts: readonly string[]): string =>
   parts.filter((part) => part !== "").join(" · ");
@@ -177,7 +203,7 @@ const createStaffAccount = (
     };
   };
 
-  const view = (card: Staff, chosen: string | null): StaffAccountView => {
+  const monthView = (card: Staff, chosen: string | null): StaffAccountView => {
     const entries = entriesOf(card.id);
     const last = [thisMonth(), ...entries.map((entry) => entry.month)]
       .sort()
@@ -270,6 +296,43 @@ const createStaffAccount = (
       totals: { ...totals, remaining },
     };
   };
+
+  /** The movements of two days, in the order of their days, with what the days before them left. */
+  const daysView = (card: Staff, { from, to }: Period): StaffAccountView => {
+    const all = monthView(card, null);
+    const totals = {
+      entitlement: 0,
+      paid: 0,
+      businessExpenses: 0,
+      rentCharged: 0,
+      rentPaid: 0,
+    };
+    let { opening } = all;
+    const rows: StaffMovement[] = [];
+    let remaining = opening;
+    // A month's salary is on its first day, before that day's own movements.
+    const inOrder = [...all.rows].sort(
+      (a, b) =>
+        a.date.localeCompare(b.date) ||
+        Number(b.id === null) - Number(a.id === null)
+    );
+    for (const row of inOrder) {
+      if (to !== null && row.date > to) break;
+      remaining += row.signed;
+      if (from !== null && row.date < from) {
+        opening = remaining;
+        continue;
+      }
+      totals[TOTAL_OF[row.kind]] += row.amount;
+      rows.push({ ...row, remaining });
+    }
+    return { ...all, opening, rows, totals: { ...totals, remaining } };
+  };
+
+  const view = (card: Staff, days: StaffAccountDays): StaffAccountView =>
+    typeof days === "object" && days !== null
+      ? daysView(card, days)
+      : monthView(card, days);
 
   // --------------------------------------------------------------------------------- writes ---
 
@@ -422,13 +485,20 @@ const createStaffAccount = (
         figures: figuresOf(card.id, at),
       };
     },
-    ledger: (staffId, month = null) => view(need(staffId), month),
-    statement: (staffId, month = null) => {
+    ledger: (staffId, days = null) => view(need(staffId), days),
+    statement: (staffId, days = null) => {
       const card = need(staffId);
-      const { from, to, opening, rows, totals } = view(card, month);
+      const { from, to, opening, rows, totals } = view(card, days);
+      const range = typeof days === "object" ? days : null;
+      const last =
+        typeof days === "string"
+          ? days
+          : range !== null && range.to !== null
+            ? monthOf(range.to)
+            : thisMonth();
       const salary = ledger
         .salaries(card.id)
-        .find((each) => each.validFrom <= (month ?? thisMonth()));
+        .find((each) => each.validFrom <= last);
       return {
         document: { title: words.statementTitle, subtitle: card.name },
         person: {
@@ -437,9 +507,11 @@ const createStaffAccount = (
           monthlySalary: salary?.amount ?? 0,
         },
         period:
-          month === null && from !== to
-            ? `${monthName(from)} – ${monthName(to)}`
-            : monthName(to),
+          range !== null
+            ? periodText(range)
+            : days === null && from !== to
+              ? `${monthName(from)} – ${monthName(to)}`
+              : monthName(to),
         opening,
         rows: rows.map((row) => ({
           date: row.date,

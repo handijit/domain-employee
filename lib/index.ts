@@ -90,6 +90,7 @@ export type {
 export type {
   StaffAccount,
   StaffAccountAction,
+  StaffAccountDays,
   StaffAccountRow,
   StaffAccountStatus,
   StaffAccountSummary,

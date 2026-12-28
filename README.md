@@ -298,8 +298,10 @@ account.person(veli, "2026-12").figures.remaining; // 2_540_000
 ```
 
 - Read: `summary({ month?, status?, search? })`, `person(staffId, month?)`,
-  `ledger(staffId, month?)` (each movement with what is left after it) and
-  `statement(staffId, month?)`, what `staffStatementTemplate` prints.
+  `ledger(staffId, days?)` (each movement with what is left after it) and
+  `statement(staffId, days?)`, what `staffStatementTemplate` prints. The days are a month, two days
+  `{ from, to }` (either may be null) or, left out, every one: of two days the movements are in the
+  order of their days and the opening is what the days before them left.
 - By hand: `hire`, `removeStaff` (a card without entries), `pay` (advance or salary), `expense` (paid by the business or by the person),
   `adjust`, `receiveRent`, `removeEntry`. An entry an engine's record posted is not removed by hand
   (`postedEntry`, `commissionEntry`). `removeEntry` and `unpost` take the money back with the entry
@@ -329,8 +331,9 @@ import {
 
 - Ayarlar › Personel: `StaffSettings` and its dialog `StaffDialog`.
 - The month's list: `StaffAccountsPage({ onOpen, tab?, onTabChange?, moreActions? })`.
-- A person's page: `useStaffAccount(staffId)` reads it; `StaffAccountTab` (the figures and the
-  movements) and `StaffSalariesCard` draw it. The commission tab is `domain-commission`'s.
+- A person's page: `useStaffAccount(staffId)` reads it, every day to begin with; its `range` is what
+  the program prints the statement of. `StaffAccountTab` (a month's figures and the movements of the
+  days chosen) and `StaffSalariesCard` draw it. The commission tab is `domain-commission`'s.
 - Dialogs: `NewStaffDialog`, `StaffPaymentDialog` (suggests what is left), `StaffExpenseDialog`,
   `StaffAdjustDialog`, `StaffRentDialog`, `StaffSalaryDialog`. Each asks for the person unless
   `staffId` is given.

@@ -861,6 +861,123 @@ describe("the channels", () => {
   });
 });
 
+describe("the days of an account", () => {
+  const world = () => {
+    const opened = openAccount({ start: DECEMBER });
+    const usta = hire(opened, { hiredOn: "2026-10-05" });
+    const pay = (amount: number, date: string): void => {
+      opened.account.pay({
+        staffId: usta,
+        kind: "salary_payment",
+        amount: tl(amount),
+        date,
+        method: "cash",
+      });
+    };
+    pay(10_000, "2026-10-20");
+    pay(25_000, "2026-11-03");
+    pay(5_000, "2026-11-20");
+    opened.account.expense({
+      staffId: usta,
+      paidBy: "business",
+      expenseType: "meal",
+      amount: tl(200),
+      date: "2026-11-20",
+      method: "cash",
+    });
+    // Counted in November, written in December: it stands on its day.
+    opened.service.ledger.record({
+      staffId: usta,
+      kind: "tip",
+      amount: tl(100),
+      date: "2026-12-02",
+      month: "2026-11",
+    });
+    return { ...opened, usta };
+  };
+  const shown = ({ rows }: Pick<StaffAccountView, "rows">) =>
+    rows.map(({ date, kind, remaining }) => [date, kind, remaining]);
+
+  test("two days carry what the days before them left", () => {
+    const { account, usta } = world();
+    const days = account.ledger(usta, { from: "2026-11-02", to: "2026-12-01" });
+    expect(days.opening).toBe(tl(50_000));
+    expect(shown(days)).toEqual([
+      ["2026-11-03", "salary_payment", tl(25_000)],
+      ["2026-11-20", "salary_payment", tl(20_000)],
+      ["2026-11-20", "business_expense", tl(20_000)],
+      ["2026-12-01", "salary", tl(50_000)],
+    ]);
+    expect(days.totals).toEqual({
+      entitlement: tl(30_000),
+      paid: tl(30_000),
+      businessExpenses: tl(200),
+      rentCharged: 0,
+      rentPaid: 0,
+      remaining: tl(50_000),
+    });
+    // Days without a movement still say what is owed.
+    expect(
+      account.ledger(usta, { from: "2026-12-05", to: "2026-12-06" })
+    ).toMatchObject({
+      opening: tl(50_100),
+      rows: [],
+      totals: { entitlement: 0, remaining: tl(50_100) },
+    });
+  });
+
+  test("every day is the whole account, in the order of the days", () => {
+    const { account, usta } = world();
+    const every = account.ledger(usta, { from: null, to: null });
+    const whole = account.ledger(usta);
+    expect(every.opening).toBe(0);
+    expect(every.totals).toEqual(whole.totals);
+    expect(every.rows).toHaveLength(whole.rows.length);
+    expect(shown(every).slice(-2)).toEqual([
+      ["2026-12-01", "salary", tl(50_000)],
+      ["2026-12-02", "tip", tl(50_100)],
+    ]);
+  });
+
+  test("the statement says its days, and the salary of the last of them", () => {
+    const { account, service, usta } = world();
+    service.ledger.setSalary({
+      staffId: usta as never,
+      validFrom: "2026-12",
+      amount: tl(40_000),
+    });
+    const of = (from: string | null, to: string | null) =>
+      account.statement(usta, { from, to });
+    expect(of("2026-11-01", "2026-11-30")).toMatchObject({
+      period: "01.11.2026 – 30.11.2026",
+      opening: tl(20_000),
+      person: { monthlySalary: tl(30_000) },
+    });
+    expect(of(null, null)).toMatchObject({
+      period: "Tüm tarihler",
+      opening: 0,
+      person: { monthlySalary: tl(40_000) },
+    });
+  });
+
+  test("the channel takes two days, either open, and refuses what is no day", () => {
+    const { call, answer, usta } = world();
+    const read = (input: object) =>
+      call<StaffAccountView>("personnel.ledger", { staff: usta, ...input });
+    expect(read({ from: "2026-12-01", to: null }).rows).toHaveLength(2);
+    expect(read({ to: "2026-10-31" }).rows).toHaveLength(2);
+    // A month is a month, whatever stands beside it.
+    expect(read({ month: "2026-11" }).month).toBe("2026-11");
+    for (const [field, input] of [
+      ["from", { from: "2026-13-01" }],
+      ["to", { from: "2026-12-02", to: "2026-12-01" }],
+    ] as const)
+      expect(
+        answer("personnel.ledger", { staff: usta, ...input })
+      ).toMatchObject({ ok: false, fields: [{ field }] });
+  });
+});
+
 describe("the statement", () => {
   const print = (source: string, data: object) =>
     renderDocument(

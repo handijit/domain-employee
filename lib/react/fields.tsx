@@ -262,16 +262,13 @@ const PersonField = ({
   );
 };
 
-/** The month a page or a table shows; `null` is every month. */
+/** The month a page shows. */
 const MonthPicker = ({
   value,
   onChange,
-  withAll = false,
 }: {
-  readonly value: string | null;
-  readonly onChange: (month: string | null) => void;
-  /** Offers every month first. */
-  readonly withAll?: boolean;
+  readonly value: string;
+  readonly onChange: (month: string) => void;
 }): ReactElement => {
   const { texts, today } = useStaffScreens();
   return (
@@ -279,14 +276,9 @@ const MonthPicker = ({
       label={texts.common.month}
       size="sm"
       align="end"
-      options={[
-        ...(withAll ? [{ value: "all", label: texts.common.all }] : []),
-        ...monthOptions(today()),
-      ]}
-      value={value ?? "all"}
-      onChange={(month) => {
-        onChange(month === "all" ? null : month);
-      }}
+      options={monthOptions(today())}
+      value={value}
+      onChange={onChange}
       testId="month-picker"
     />
   );

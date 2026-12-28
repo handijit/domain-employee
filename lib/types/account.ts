@@ -1,3 +1,5 @@
+import type { Period } from "@handijitcom/app-kit";
+
 import type {
   ExpenseType,
   LedgerEntry,
@@ -117,13 +119,17 @@ type StaffMovement = {
   readonly isRemovable: boolean;
 };
 
-/** A person's movements of a month, or from the start, oldest first. */
+/** The days of an account: a month (`YYYY-MM`), null for every month, or two days (either may be open). */
+type StaffAccountDays = string | Period | null;
+
+/** A person's movements of a month, of two days or from the start, oldest first. */
 type StaffAccountView = {
-  /** The month asked, or null for all of them. */
+  /** The month asked, or null for all of them and for two days. */
   readonly month: string | null;
+  /** The months read; of two days, those the account has. */
   readonly from: string;
   readonly to: string;
-  /** What the person was owed before `from`. */
+  /** What the person was owed before the first of these days. */
   readonly opening: number;
   readonly rows: readonly StaffMovement[];
   readonly totals: {
@@ -255,12 +261,19 @@ type StaffAccount = {
     readonly search?: string | undefined;
   }) => StaffAccountSummary;
   readonly person: (staffId: string, month?: string) => StaffPerson;
-  /** A month's movements, or every one from the start (at most the last 240 months). */
-  readonly ledger: (staffId: string, month?: string | null) => StaffAccountView;
-  /** What the printed statement of a month, or of every month, is filled with. */
+  /**
+   * The movements of a month, or every one from the start (at most the last 240 months), each month's
+   * together. Of two days they are in the order of their days, and what the days before them left is
+   * the opening; a salary is on the first of its month.
+   */
+  readonly ledger: (
+    staffId: string,
+    days?: StaffAccountDays
+  ) => StaffAccountView;
+  /** What the printed statement of the same days is filled with. */
   readonly statement: (
     staffId: string,
-    month?: string | null
+    days?: StaffAccountDays
   ) => StaffStatement;
   readonly hire: (input: StaffHireInput) => StaffId;
   /**
@@ -292,6 +305,7 @@ type StaffAccount = {
 export type {
   StaffAccount,
   StaffAccountAction,
+  StaffAccountDays,
   StaffAccountRow,
   StaffAccountStatus,
   StaffAccountSummary,

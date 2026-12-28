@@ -6,6 +6,20 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `ledger` and `statement` of the staff account take two days, `{ from, to }` (either may be null), beside a month: the
+  movements are in the order of their days, the opening is what the days before them left, and the statement says
+  the days. The `ledger` channel takes `from` and `to`.
+- `useStaffAccount` `range` and `setRange`: the days shown. **A program that prints the statement passes `range`**;
+  `month` is there only when the days are exactly one month.
+
+### Changed
+
+- A person's account opens with every movement and is narrowed by app-kit's period picker: this month, last month, this
+  year, last year or two days. It opened with this month. The figures stay a month's: the one the days end in.
+- The peer `@handijitcom/app-kit` is 8.32 or later.
+
 ## [1.10.0] - 2026-12-28
 
 ### Added
