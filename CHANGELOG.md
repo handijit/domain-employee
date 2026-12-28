@@ -6,6 +6,8 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-28
+
 ### Added
 
 - `ledger` and `statement` of the staff account take two days, `{ from, to }` (either may be null), beside a month: the
