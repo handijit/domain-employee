@@ -6,6 +6,8 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-28
+
 ### Added
 
 - `account.removeStaff(staffId, version)`: a card added by mistake goes, its salary with it; one with entries is refused
