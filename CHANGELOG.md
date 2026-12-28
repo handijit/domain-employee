@@ -6,6 +6,8 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-28
+
 ### Added
 
 - `pay`, `expense` and `receiveRent` (and their channels) take `accept?: string[]`, the questions
