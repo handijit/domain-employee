@@ -6,6 +6,17 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `account.removeStaff(staffId, version)`: a card added by mistake goes, its salary with it; one with entries is refused
+  (`staffHasEntries`). `staff.restore` brings it back.
+- `account.unpostCommission({ periodId })`: a period's posted commission comes off every account.
+
+### Changed
+
+- `account.pay`, `expense` and `receiveRent` refuse a day that has not come (`futurePayment`, on `date`). An entry dated
+  ahead by an earlier version is removed as any other (`removeEntry`).
+
 ## [1.8.1] - 2026-12-27
 
 ### Fixed

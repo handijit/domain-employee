@@ -40,6 +40,10 @@ const EMPLOYEE_TEXTS = {
     ledgerEntryNotFound: "Hesap hareketi bulunamadı; silinmiş olabilir.",
     staffInUse:
       "{name} hesabında maaş ya da hareket var; kart silinmez, “Ayrıldı” yapın.",
+    staffHasEntries:
+      "{name} hesabında hareket var; kart silinmez, “Ayrıldı” yapın.",
+    futurePayment:
+      "Bu tarih henüz gelmedi. Bugünün ya da geçmiş bir günün tarihini seçin.",
     commissionEntry:
       "Prim satırı onaylı aylık primden gelir; silinemez ve elle değiştirilmez.",
     postedEntry:

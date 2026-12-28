@@ -82,7 +82,7 @@ describe("the account of a month", () => {
       staff: usta,
       kind: "salary_payment",
       amount: tl(25_400),
-      date: "2026-12-31",
+      date: "2026-12-15",
       method: "transfer",
       description: "Aralık",
     });
@@ -187,6 +187,99 @@ describe("the account of a month", () => {
       remaining: tl(35_000),
     });
     expect(world.undone).toEqual(["Personel eklendi"]);
+  });
+
+  test("money of a day that has not come is refused under its day", () => {
+    const world = openAccount({ start: DECEMBER, ops: { rent: true } });
+    const usta = hire(world);
+    const ahead = {
+      staff: usta,
+      amount: tl(1),
+      date: "2026-12-16",
+      method: "cash",
+    };
+    for (const [channel, input] of [
+      ["personnel.payment.record", { ...ahead, kind: "advance" }],
+      [
+        "personnel.expense.record",
+        { ...ahead, paidBy: "business", expenseType: "meal" },
+      ],
+      ["personnel.rent.receive", ahead],
+    ] as const)
+      expect(world.refused(channel, input)).toEqual({
+        code: "INVALID",
+        reason: "futurePayment",
+        fields: ["date"],
+      });
+    expect(world.money.posted).toEqual([]);
+  });
+
+  test("an entry an earlier version took for a day ahead is removed, its money too", () => {
+    const world = openAccount({ start: DECEMBER });
+    const usta = hire(world);
+    const entry = world.account.post({
+      staffId: usta,
+      kind: "advance",
+      amount: tl(5),
+      date: "2030-01-01",
+      paymentMethod: "cash",
+      sourceType: "old.version",
+      sourceId: "1",
+    });
+    world.data.db
+      .prepare(
+        "UPDATE employee_ledger_entry SET source_type = NULL, source_id = NULL"
+      )
+      .run();
+    world.account.removeEntry(entry.id, entry.version);
+    expect(world.service.ledger.entries({ staffId: usta }).total).toBe(0);
+    expect(world.money.reversed).toHaveLength(1);
+  });
+
+  test("a card without entries goes with its salary and comes back; one with an entry stays", () => {
+    const world = openAccount({ start: DECEMBER });
+    const usta = hire(world);
+    const { version } = world.service.staff.get(usta)!;
+    world.account.removeStaff(usta, version);
+    expect(world.account.summary().rows).toEqual([]);
+    const back = world.service.staff.restore(usta, version + 1);
+    expect(world.account.person(usta).monthlySalary).toBe(tl(30_000));
+    world.account.pay({
+      staffId: usta,
+      kind: "advance",
+      amount: tl(1),
+      date: "2026-12-15",
+      method: "cash",
+    });
+    expect(
+      refusal(() => {
+        world.account.removeStaff(usta, back.version);
+      })
+    ).toMatchObject({ code: "BLOCKED", reason: "staffHasEntries" });
+  });
+
+  test("a period's commission comes off everybody, and only that period's", () => {
+    const world = openAccount({ start: DECEMBER });
+    const [one, two] = [hire(world), hire(world, { name: "Ali" })];
+    const post = (periodId: string) => {
+      world.account.postCommission({
+        periodId,
+        label: "Kasım 2026",
+        endsOn: "2026-11-30",
+        lines: [
+          { staffId: one, amount: tl(10) },
+          { staffId: two, amount: tl(20) },
+        ],
+      });
+    };
+    post("p1");
+    post("p10");
+    expect(world.account.unpostCommission({ periodId: "p1" })).toBe(2);
+    expect(world.account.unpostCommission({ periodId: "p1" })).toBe(0);
+    expect(world.service.ledger.entries({ staffId: one }).total).toBe(1);
+    // The month may be approved and posted again.
+    post("p1");
+    expect(world.service.ledger.entries({ staffId: two }).total).toBe(2);
   });
 
   test("a closed till undoes the entry with its movement", () => {
@@ -352,6 +445,7 @@ describe("tips and the rent of a place", () => {
     );
     expect(world.account.person(usta).figures.remaining).toBe(-tl(8_000));
 
+    world.setNow("2026-12-12T09:00:00.000Z");
     world.account.pay({
       staffId: usta,
       kind: "advance",
@@ -387,6 +481,7 @@ describe("tips and the rent of a place", () => {
       carried: 0,
     });
 
+    world.setNow("2027-01-05T09:00:00.000Z");
     expect(
       world.call("personnel.rent.receive", {
         staff: usta,

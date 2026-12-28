@@ -297,12 +297,13 @@ account.person(veli, "2026-12").figures.remaining; // 2_540_000
 - Read: `summary({ month?, status?, search? })`, `person(staffId, month?)`,
   `ledger(staffId, month?)` (each movement with what is left after it) and
   `statement(staffId, month?)`, what `staffStatementTemplate` prints.
-- By hand: `hire`, `pay` (advance or salary), `expense` (paid by the business or by the person),
+- By hand: `hire`, `removeStaff` (a card without entries), `pay` (advance or salary), `expense` (paid by the business or by the person),
   `adjust`, `receiveRent`, `removeEntry`. An entry an engine's record posted is not removed by hand
   (`postedEntry`, `commissionEntry`). `removeEntry` and `unpost` take the money back with the entry
-  as `ledger.remove` does; the row of a later day is called "Avans / ara ödeme iptali".
+  as `ledger.remove` does. `pay`, `expense` and `receiveRent` take no day that has not come (`futurePayment`); the row of a later day is called "Avans / ara ödeme iptali".
 - By the engine: `post` (one live entry per source), `postOnce` (null when it is already posted),
-  `unpost(sourceType, sourceId)`, `postCommission({ periodId, label, endsOn, lines })`. A tip
+  `unpost(sourceType, sourceId)`, `postCommission({ periodId, label, endsOn, lines })` and
+  `unpostCommission({ periodId })`. A tip
   collected at the till is a `tip`, a period's chair rent a `rent_charge`.
 - `staffAccountOps(world, service, account, { module?, channel?, rent?, texts? })` answers the
   channels of `staffAccountChannels` (default prefix `personnel`); `rent` adds the rent payment's.

@@ -257,6 +257,12 @@ type StaffAccount = {
     month?: string | null
   ) => StaffStatement;
   readonly hire: (input: StaffHireInput) => StaffId;
+  /**
+   * Removes a card added by mistake (`staff.restore` brings it back, its salary too); one whose
+   * account has an entry is refused (`staffHasEntries`).
+   */
+  readonly removeStaff: (staffId: string, version: number) => void;
+  /** Pays anyone, someone who left too; money of a day that has not come is refused (`futurePayment`). */
   readonly pay: (input: StaffPayInput) => LedgerEntry;
   readonly expense: (input: StaffExpenseInput) => LedgerEntry;
   readonly adjust: (input: StaffAdjustInput) => LedgerEntry;
@@ -273,6 +279,8 @@ type StaffAccount = {
   /** Takes an engine's record's entry back, with its money; whether there was one. */
   readonly unpost: (sourceType: string, sourceId: string) => boolean;
   readonly postCommission: (posting: StaffCommissionPosting) => void;
+  /** Takes a period's posted commission off every account (its approval taken back); how many. */
+  readonly unpostCommission: (posting: { readonly periodId: string }) => number;
 };
 
 export type {

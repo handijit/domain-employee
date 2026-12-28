@@ -54,6 +54,7 @@ const EMPLOYEE_REFUSAL_CODES: Readonly<
   departmentKindLocked: "BLOCKED",
   skillInUse: "BLOCKED",
   staffInUse: "BLOCKED",
+  staffHasEntries: "BLOCKED",
   commissionEntry: "BLOCKED",
   postedEntry: "BLOCKED",
   reversedEntry: "BLOCKED",

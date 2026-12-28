@@ -293,6 +293,18 @@ const createStaffAccount = (
     sourceId: entry.id,
   });
 
+  /** Money is paid today or was paid before: a wrong year would sit on the account for good. */
+  const notAhead = <T extends { readonly date: string }>(input: T): T => {
+    if (input.date > today())
+      throw employeeError(
+        texts,
+        "futurePayment",
+        {},
+        { date: texts.errors.futurePayment }
+      );
+    return input;
+  };
+
   /** Records an entry and, when money moved, its movement, whose id the entry keeps. */
   const record = (input: LedgerEntryInput): LedgerEntry =>
     context.transaction(() => {
@@ -466,11 +478,23 @@ const createStaffAccount = (
           );
         return card.id;
       }),
+    removeStaff: (staffId, version) => {
+      context.transaction(() => {
+        const card = need(staffId);
+        if (ledger.entries({ staffId, limit: 1 }).total > 0)
+          throw employeeError(texts, "staffHasEntries", { name: card.name });
+        staff.remove(staffId, version);
+      });
+    },
     pay: ({ method, description, ...input }) =>
-      record({ ...input, paymentMethod: method, ...describe(description) }),
+      record({
+        ...notAhead(input),
+        paymentMethod: method,
+        ...describe(description),
+      }),
     expense: ({ paidBy, method, description, ...input }) =>
       record({
-        ...input,
+        ...notAhead(input),
         kind: paidBy === "business" ? "business_expense" : "own_expense",
         paymentMethod: method ?? null,
         ...describe(description),
@@ -486,7 +510,7 @@ const createStaffAccount = (
     },
     receiveRent: ({ method, description, ...input }) =>
       record({
-        ...input,
+        ...notAhead(input),
         kind: "rent_payment",
         paymentMethod: method,
         ...describe(description),
@@ -528,6 +552,21 @@ const createStaffAccount = (
         }
       });
     },
+    unpostCommission: ({ periodId }) =>
+      context.transaction(() => {
+        // Every person's statement of the period: `<period>:<staff>`.
+        const posted = context.db
+          .prepare(
+            `SELECT id, version FROM employee_ledger_entry
+             WHERE source_type = ? AND source_id > ? || ':' AND source_id < ? || ';' AND deleted_at IS NULL`
+          )
+          .all(COMMISSION_STATEMENT, periodId, periodId) as {
+          id: string;
+          version: number;
+        }[];
+        for (const { id, version } of posted) ledger.remove(id, version);
+        return posted.length;
+      }),
   } satisfies StaffAccount);
 };
 
