@@ -52,10 +52,12 @@ const screenWorld = (options: AccountWorldOptions = {}) => {
       message: string;
       code: never;
       fields: [];
+      details: Record<string, string>;
     };
     if (answer.ok === false)
       throw new EmployeeError(answer.message, answer.code, {
         fields: answer.fields,
+        details: answer.details,
       });
     return structuredClone(answer.row ?? answer.value ?? answer) as T;
   };

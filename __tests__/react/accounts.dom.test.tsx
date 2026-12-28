@@ -463,6 +463,44 @@ test("a payment suggests what is left of the day's month; a late answer is dropp
   expect(await violationsInBothThemes()).toEqual([]);
 });
 
+test("a till that is short asks: Düzelt leads back to the amount, yes writes it", async () => {
+  const world = screenWorld();
+  const ali = hire(world, "Ali");
+  world.money.state.holds = tl(100);
+  for (const [Dialog, submit, channel] of [
+    [StaffPaymentDialog, "Ödemeyi kaydet", "personnel.payment.record"],
+    [StaffExpenseDialog, /asrafı kaydet/, "personnel.expense.record"],
+    [StaffRentDialog, "Kirayı kaydet", "personnel.rent.receive"],
+  ] as const) {
+    const onSaved = vi.fn();
+    const shown = mount(
+      world,
+      <Dialog staffId={ali} onClose={vi.fn()} onSaved={onSaved} />
+    );
+    type(/Tutar/, "500,00");
+    click(submit);
+    await screen.findByText("Kasada o kadar para yok.");
+    fireEvent.click(await screen.findByRole("button", { name: "Düzelt" }));
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByLabelText(/Tutar/));
+    });
+    expect(screen.queryByText("Kasada o kadar para yok.")).toBeNull();
+    expect(onSaved).not.toHaveBeenCalled();
+    click(submit);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Evet, yine de" })
+    );
+    await waitFor(() => {
+      expect(onSaved).toHaveBeenCalledTimes(1);
+    });
+    expect(world.lastInput(channel)).toMatchObject({
+      amount: tl(500),
+      accept: ["shortBalance"],
+    });
+    shown.unmount();
+  }
+});
+
 test("a suggestion that fails after a newer one was asked changes nothing", async () => {
   const world = screenWorld();
   const ali = hire(world, "Ali");

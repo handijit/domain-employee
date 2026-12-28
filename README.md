@@ -36,7 +36,7 @@ scheduling resource, a work order line, a commission line) names a staff member 
 ## Requirements
 
 - Node.js 24 or later (`node:sqlite`), or Electron's utility process.
-- Peers: `@handijitcom/data` 2.6, `@handijitcom/app-kit` 7, `@handijitcom/engine-kit` 2.1,
+- Peers: `@handijitcom/data` 2.6, `@handijitcom/app-kit` 8.31, `@handijitcom/engine-kit` 2.1,
   `@handijitcom/date` 1, `@handijitcom/tr` 1.1, `@handijitcom/domain-party` 1 (its tables come
   first: a card points at a contact) and `@handijitcom/domain-attachment` 1 (types only: the
   documents port).
@@ -260,7 +260,10 @@ const staff = staffRecord(data, employee, {
 person's account as an engine shows it. An entry and its money are written in one transaction.
 How the money moves is the engine's: `money.post(movement)` gets the direction, the payment
 method, the amount and the entry's id and answers the movement's id (a UUID); a throw (no open till) undoes
-the entry. `money.reverse(id, { reason })` takes it back.
+the entry. `money.reverse(id, { reason })` takes it back. A refusal that is a question
+(`details.accept`, such as a till that does not hold the amount) is asked by the dialogs; its yes
+comes back as `accept` on `pay`, `expense` and `receiveRent` and reaches `money.post` as
+`movement.accept`.
 
 ```ts
 const account = createStaffAccount(data, employee, {

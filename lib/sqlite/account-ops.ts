@@ -86,6 +86,15 @@ const createReader = (texts: EmployeeTexts) => {
           (value !== 0 || min === 0),
         message
       );
+    const words = (field: string, message: string): string[] | undefined =>
+      when<string[] | undefined>(
+        field,
+        (value) =>
+          Array.isArray(value) &&
+          value.every((each) => typeof each === "string"),
+        message,
+        true
+      );
     return {
       issues,
       refuse,
@@ -126,15 +135,8 @@ const createReader = (texts: EmployeeTexts) => {
         ),
       required: (field: string, max: number, message = t.required): string =>
         text(field, max) || (refuse(field, message) as never),
-      ids: (field: string) =>
-        when<string[] | undefined>(
-          field,
-          (value) =>
-            Array.isArray(value) &&
-            value.every((each) => typeof each === "string"),
-          t.invalidId,
-          true
-        ),
+      ids: (field: string) => words(field, t.invalidId),
+      words: (field: string) => words(field, t.invalidChoice),
     };
   };
   return <T>(read: (fields: Read, given: unknown) => T) =>
@@ -282,6 +284,7 @@ const staffAccountOps = (
         date: read.day("date"),
         method: read.choice("method", PAYMENT_METHODS, t.paymentMethodRequired),
         description: read.text("description", LIMITS.description),
+        accept: read.words("accept"),
       })),
       write: true,
       run: (payment) =>
@@ -313,6 +316,7 @@ const staffAccountOps = (
           date: read.day("date"),
           method,
           description: read.text("description", LIMITS.description),
+          accept: read.words("accept"),
         };
       }),
       write: true,
@@ -350,6 +354,7 @@ const staffAccountOps = (
                 t.paymentMethodRequired
               ),
               description: read.text("description", LIMITS.description),
+              accept: read.words("accept"),
             })),
             write: true,
             run: (payment) =>

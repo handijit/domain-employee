@@ -182,6 +182,8 @@ type StaffPayInput = {
   readonly date: string;
   readonly method: PaymentMethod;
   readonly description?: string | undefined;
+  /** The engine's questions already answered with yes: handed to `money.post` as they came. */
+  readonly accept?: readonly string[] | undefined;
 };
 
 /** An expense: the business's for the person, or the person's own for the job. */
@@ -194,6 +196,8 @@ type StaffExpenseInput = {
   /** Required when the business paid. */
   readonly method?: PaymentMethod | undefined;
   readonly description?: string | undefined;
+  /** The engine's questions already answered with yes: handed to `money.post` as they came. */
+  readonly accept?: readonly string[] | undefined;
 };
 
 /** A signed correction of a month, with its reason. */
@@ -211,6 +215,8 @@ type StaffRentInput = {
   readonly date: string;
   readonly method: PaymentMethod;
   readonly description?: string | undefined;
+  /** The engine's questions already answered with yes: handed to `money.post` as they came. */
+  readonly accept?: readonly string[] | undefined;
 };
 
 /** An entry the engine posts for a record of its own (a tip, a period's rent). */

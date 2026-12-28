@@ -7,7 +7,6 @@ import {
   staffStatementTemplate,
 } from "../../lib/index";
 import type { StaffAccountView, StaffPerson } from "../../lib/index";
-import { OLD_STATEMENT_SOURCE } from "../reference/service-engine";
 import { openAccount, tl } from "../support/account";
 import { missingId, refusal } from "../support/db";
 
@@ -212,6 +211,46 @@ describe("the account of a month", () => {
         fields: ["date"],
       });
     expect(world.money.posted).toEqual([]);
+  });
+
+  test("a question answered with yes reaches the till, and is no part of the entry", () => {
+    const world = openAccount({ start: DECEMBER, ops: { rent: true } });
+    const usta = hire(world);
+    const common = {
+      staff: usta,
+      amount: tl(500),
+      date: "2026-12-01",
+      method: "cash",
+    };
+    const channels = [
+      ["personnel.payment.record", { ...common, kind: "advance" }],
+      [
+        "personnel.expense.record",
+        { ...common, paidBy: "business", expenseType: "meal" },
+      ],
+      ["personnel.rent.receive", common],
+    ] as const;
+    world.money.state.holds = tl(100);
+    for (const [channel, input] of channels) {
+      expect(world.answer(channel, input)).toMatchObject({
+        ok: false,
+        details: { accept: "shortBalance", field: "amount" },
+      });
+      expect(world.answer(channel, { ...input, accept: "x" })).toMatchObject({
+        fields: [{ field: "accept" }],
+      });
+    }
+    expect(world.service.ledger.entries({ staffId: usta }).total).toBe(0);
+    for (const [channel, input] of channels)
+      world.call(channel, { ...input, accept: ["shortBalance"] });
+    expect(world.money.posted.map((each) => each.accept)).toEqual([
+      ["shortBalance"],
+      ["shortBalance"],
+      ["shortBalance"],
+    ]);
+    world.money.state.holds = Infinity;
+    world.call(...channels[0]);
+    expect(world.money.posted.at(-1)).not.toHaveProperty("accept");
   });
 
   test("an entry an earlier version took for a day ahead is removed, its money too", () => {
@@ -831,7 +870,7 @@ describe("the statement", () => {
     );
   const { source } = staffStatementTemplate({ key: "service.staff-statement" });
 
-  test("a month and the whole account, as the service engine printed them", () => {
+  test("a month and the whole account, without a line that has nothing to say", () => {
     const world = openAccount({ start: DECEMBER });
     const usta = hire(world, { hiredOn: "2026-11-10" });
     world.account.expense({
@@ -858,7 +897,13 @@ describe("the statement", () => {
     for (const data of [month, whole]) {
       const printed = print(source, data);
       expect(printed.missing).toEqual([]);
-      expect(printed.html).toBe(print(OLD_STATEMENT_SOURCE, data).html);
+      expect(printed.html).toContain("Aylık net maaş");
+      expect(printed.html).toContain("<td>Hak edilen</td>");
+      expect(printed.html).toContain("<td>İşletmenin personel masrafı</td>");
+      // Nothing was paid.
+      expect(printed.html).not.toContain("<td>Ödenen</td>");
+      // Only what a month brings along is carried into it.
+      expect(printed.html.includes("<td>Devreden</td>")).toBe(data === month);
     }
   });
 
@@ -903,6 +948,17 @@ describe("the statement", () => {
     const bare = world.service.staff.save({
       contactId: world.contact("Çırak"),
     });
-    expect(world.account.statement(bare.id).person.monthlySalary).toBe(0);
+    // Guard: a person without a salary or a movement got a sheet of "0,00 TL", for "Aralık 2026 –
+    // Aralık 2026".
+    const empty = world.account.statement(bare.id);
+    expect(empty.person.monthlySalary).toBe(0);
+    expect(empty.period).toBe("Aralık 2026");
+    const sheet = print(source, empty);
+    expect(sheet.missing).toEqual([]);
+    expect(sheet.html).not.toContain("Aylık net maaş");
+    expect(sheet.html.split("0,00 TL")).toHaveLength(2);
+    expect(sheet.html).toContain(
+      '<td>Kalan alacak</td><td class="num">0,00 TL</td>'
+    );
   });
 });

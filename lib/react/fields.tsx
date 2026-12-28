@@ -112,6 +112,8 @@ const AmountField = ({
         {(props) => (
           <MoneyInput
             {...props}
+            // The box a question about the amount leads back to.
+            name="amount"
             value={value}
             onChange={onChange}
             minorDigits={2}

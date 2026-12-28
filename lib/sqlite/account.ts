@@ -45,6 +45,8 @@ type StaffMoneyMovement = {
   /** The entry it belongs to: `employee.ledger_entry` and its id. */
   readonly sourceType: string;
   readonly sourceId: string;
+  /** The questions the user said yes to (`details.accept` of a refusal); left out when none was. */
+  readonly accept?: readonly string[];
 };
 
 /** Where the account's money goes through (the engine's treasury), in the entry's transaction. */
@@ -273,7 +275,8 @@ const createStaffAccount = (
 
   const movementOf = (
     entry: LedgerEntry,
-    method: PaymentMethod
+    method: PaymentMethod,
+    accept: readonly string[] | undefined
   ): StaffMoneyMovement => ({
     direction: entry.kind === "rent_payment" ? "in" : "out",
     method,
@@ -291,6 +294,7 @@ const createStaffAccount = (
     ]),
     sourceType: EMPLOYEE_RECORD_TYPES.ledgerEntry,
     sourceId: entry.id,
+    ...(accept === undefined ? {} : { accept }),
   });
 
   /** Money is paid today or was paid before: a wrong year would sit on the account for good. */
@@ -306,7 +310,10 @@ const createStaffAccount = (
   };
 
   /** Records an entry and, when money moved, its movement, whose id the entry keeps. */
-  const record = (input: LedgerEntryInput): LedgerEntry =>
+  const record = (
+    input: LedgerEntryInput,
+    accept?: readonly string[]
+  ): LedgerEntry =>
     context.transaction(() => {
       need(input.staffId);
       const entry = ledger.record(input);
@@ -314,7 +321,9 @@ const createStaffAccount = (
       return ledger.update({
         id: entry.id,
         version: entry.version,
-        cashMovementId: money.post(movementOf(entry, entry.paymentMethod)),
+        cashMovementId: money.post(
+          movementOf(entry, entry.paymentMethod, accept)
+        ),
       });
     });
 
@@ -428,9 +437,9 @@ const createStaffAccount = (
           monthlySalary: salary?.amount ?? 0,
         },
         period:
-          month === null
+          month === null && from !== to
             ? `${monthName(from)} – ${monthName(to)}`
-            : monthName(month),
+            : monthName(to),
         opening,
         rows: rows.map((row) => ({
           date: row.date,
@@ -486,19 +495,25 @@ const createStaffAccount = (
         staff.remove(staffId, version);
       });
     },
-    pay: ({ method, description, ...input }) =>
-      record({
-        ...notAhead(input),
-        paymentMethod: method,
-        ...describe(description),
-      }),
-    expense: ({ paidBy, method, description, ...input }) =>
-      record({
-        ...notAhead(input),
-        kind: paidBy === "business" ? "business_expense" : "own_expense",
-        paymentMethod: method ?? null,
-        ...describe(description),
-      }),
+    pay: ({ method, description, accept, ...input }) =>
+      record(
+        {
+          ...notAhead(input),
+          paymentMethod: method,
+          ...describe(description),
+        },
+        accept
+      ),
+    expense: ({ paidBy, method, description, accept, ...input }) =>
+      record(
+        {
+          ...notAhead(input),
+          kind: paidBy === "business" ? "business_expense" : "own_expense",
+          paymentMethod: method ?? null,
+          ...describe(description),
+        },
+        accept
+      ),
     adjust: ({ month, ...input }) => {
       const day = today();
       return record({
@@ -508,13 +523,16 @@ const createStaffAccount = (
         month,
       });
     },
-    receiveRent: ({ method, description, ...input }) =>
-      record({
-        ...notAhead(input),
-        kind: "rent_payment",
-        paymentMethod: method,
-        ...describe(description),
-      }),
+    receiveRent: ({ method, description, accept, ...input }) =>
+      record(
+        {
+          ...notAhead(input),
+          kind: "rent_payment",
+          paymentMethod: method,
+          ...describe(description),
+        },
+        accept
+      ),
     removeEntry: (entryId, version) => {
       const entry = ledger.get(entryId);
       if (entry === null) throw employeeError(texts, "ledgerEntryNotFound");
@@ -525,7 +543,7 @@ const createStaffAccount = (
         throw employeeError(texts, "reversedEntry");
       take(entry, version);
     },
-    post: record,
+    post: (input) => record(input),
     postOnce,
     unpost: (sourceType, sourceId) => {
       const entry = ledger.bySource(sourceType, sourceId);

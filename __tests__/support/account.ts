@@ -1,4 +1,5 @@
 import type { StaffAccountView } from "../../lib/index";
+import { EmployeeError } from "../../lib/index";
 import { createStaffAccount, staffAccountOps } from "../../lib/sqlite";
 import type {
   StaffAccountOptions,
@@ -15,7 +16,7 @@ type Posted = StaffMoneyMovement & { id: string };
 const createMoney = () => {
   const posted: Posted[] = [];
   const reversed: { id: string; reason: string }[] = [];
-  const state = { isOpen: true };
+  const state = { isOpen: true, holds: Infinity };
   return {
     posted,
     reversed,
@@ -23,6 +24,14 @@ const createMoney = () => {
     post: (movement: StaffMoneyMovement): string => {
       if (!state.isOpen && movement.method === "cash")
         throw new Error("the till is closed");
+      // A till that is short asks, as domain-treasury does.
+      if (
+        movement.amount > state.holds &&
+        !(movement.accept ?? []).includes("shortBalance")
+      )
+        throw new EmployeeError("Kasada o kadar para yok.", "CONFLICT", {
+          details: { accept: "shortBalance", field: "amount" },
+        });
       const id = missingId(900 + posted.length);
       posted.push({ ...movement, id });
       return id;

@@ -120,13 +120,14 @@ const StaffPaymentDialog = ({
         amount: isBlank(amount) ? texts.common.amountMissing : undefined,
         date: date === "" ? texts.common.dayMissing : undefined,
       },
-      async () => {
+      async (yes) => {
         await call(channels.pay, {
           staff: staffId,
           kind,
           amount,
           date,
           method,
+          ...yes,
         });
         toast.success(
           say(t.saved, {
@@ -239,7 +240,7 @@ const StaffExpenseDialog = ({
         amount: isBlank(amount) ? texts.common.amountMissing : undefined,
         date: date === "" ? texts.common.dayMissing : undefined,
       },
-      async () => {
+      async (yes) => {
         await call(channels.expense, {
           staff: staffId,
           paidBy,
@@ -248,6 +249,7 @@ const StaffExpenseDialog = ({
           date,
           ...(isBusiness ? { method } : {}),
           ...trimmed(note),
+          ...yes,
         });
         toast.success(
           say(isBusiness ? t.businessSaved : t.staffSaved, {
@@ -429,12 +431,13 @@ const StaffRentDialog = ({
         amount: isBlank(amount) ? texts.common.amountMissing : undefined,
         date: date === "" ? texts.common.dayMissing : undefined,
       },
-      async () => {
+      async (yes) => {
         await call(channels.receiveRent, {
           staff: staffId,
           amount,
           date,
           method,
+          ...yes,
         });
         toast.success(
           say(t.saved, {

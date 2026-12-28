@@ -1,5 +1,7 @@
 import { ProgramRefusalError } from "@handijitcom/app-kit";
 import { isServiceError } from "@handijitcom/data";
+import { useAcceptQuestion } from "@handijitcom/app-kit/react";
+import type { AcceptedAnswers } from "@handijitcom/app-kit/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useStaffScreens } from "./StaffProvider";
@@ -71,13 +73,17 @@ const useSave = <F extends string>(
   readonly errors: Errors<F>;
   readonly error: string | null;
   readonly isSaving: boolean;
-  /** Runs the work unless a field is missing; a refusal goes under the field it names. */
+  /**
+   * Runs the work unless a field is missing; a refusal goes under the field it names. One that is
+   * a question is asked, and the work runs again with the yes; "Düzelt" leaves the form as it is.
+   */
   readonly save: (
     missing: Errors<F>,
-    work: () => Promise<void>
+    work: (yes: AcceptedAnswers) => Promise<void>
   ) => Promise<void>;
 } => {
   const { texts } = useStaffScreens();
+  const write = useAcceptQuestion();
   const [state, setState] = useState<{
     errors: Errors<F>;
     error: string | null;
@@ -85,7 +91,7 @@ const useSave = <F extends string>(
   }>({ errors: {}, error: null, isSaving: false });
   const save = async (
     missing: Errors<F>,
-    work: () => Promise<void>
+    work: (yes: AcceptedAnswers) => Promise<void>
   ): Promise<void> => {
     if (Object.values(missing).some((message) => message !== undefined)) {
       setState({ errors: missing, error: null, isSaving: false });
@@ -93,7 +99,7 @@ const useSave = <F extends string>(
     }
     setState({ errors: {}, error: null, isSaving: true });
     try {
-      await work();
+      await write(work);
       setState({ errors: {}, error: null, isSaving: false });
     } catch (cause) {
       const issues =

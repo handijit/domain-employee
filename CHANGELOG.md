@@ -6,6 +6,23 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `pay`, `expense` and `receiveRent` (and their channels) take `accept?: string[]`, the questions
+  the user said yes to; `money.post` gets them as `movement.accept`, left out when there is none.
+  An engine whose `post` hands them to `domain-treasury` can pay out of a till that is short.
+- The payment, expense and rent dialogs ask a refusal that is a question (`details.accept`) with
+  app-kit's: "Düzelt" leads back to the amount, "Evet, yine de" writes it.
+
+### Changed
+
+- The peer `@handijitcom/app-kit` is 8.31 or later.
+
+### Fixed
+
+- The printed statement leaves out what has nothing to say: the salary of someone without one, what was carried in and the
+  totals when they are zero. A whole account of one month reads "Aralık 2026", not "Aralık 2026 – Aralık 2026".
+
 ## [1.9.0] - 2026-12-28
 
 ### Added

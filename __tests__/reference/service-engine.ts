@@ -642,34 +642,4 @@ const createOldEngine = (
     );
 };
 
-/** The engine's `STAFF_STATEMENT_TEMPLATE` source. */
-const OLD_STATEMENT_SOURCE = `{{> letterhead}}
-<div class="hd-section">01 · PERSONEL</div>
-<div class="hd-boxes">
-<div class="hd-field hd-field--2"><div class="hd-field__label">Ad soyad</div><div class="hd-field__value">{{person.name}}</div></div>
-<div class="hd-field"><div class="hd-field__label">Görev</div><div class="hd-field__value">{{person.title | default:"–"}}</div></div>
-<div class="hd-field"><div class="hd-field__label">Aylık net maaş</div><div class="hd-field__value">{{person.monthlySalary | money}}</div></div>
-<div class="hd-field hd-field--key"><div class="hd-field__label">Dönem</div><div class="hd-field__value">{{period}}</div></div>
-</div>
-<div class="hd-section">02 · HAREKETLER</div>
-<table class="hd-table">
-<thead><tr><th>Gün</th><th>Hareket</th><th>Açıklama</th><th class="num">Tutar</th><th class="num">Kalan alacak</th></tr></thead>
-<tbody>
-<tr><td></td><td>Devreden</td><td></td><td class="num"></td><td class="num">{{opening | money}}</td></tr>
-{{#each rows as row}}
-<tr><td>{{row.date | day}}</td><td>{{row.kindLabel}}</td><td>{{row.description | default:"–"}}</td><td class="num">{{row.signed | money}}</td><td class="num">{{row.remaining | money}}</td></tr>
-{{else}}
-<tr><td colspan="5" class="hd-muted">Bu dönemde hareket yok.</td></tr>
-{{/each}}
-</tbody>
-</table>
-<table class="hd-totals">
-<tr><td>Hak edilen</td><td class="num">{{totals.entitlement | money}}</td></tr>
-<tr><td>Ödenen</td><td class="num">{{totals.paid | money}}</td></tr>
-<tr><td>{{remainingLabel}}</td><td class="num">{{remainingAmount | money}}</td></tr>
-<tr><td>İşletmenin personel masrafı</td><td class="num">{{totals.businessExpenses | money}}</td></tr>
-</table>
-<p class="hd-note">İşletmenin personel için yaptığı masraf kalan alacağı değiştirmez. Bordro, SGK ve brütten nete hesaplama bu dökümde yoktur.</p>
-{{> footer}}`;
-
-export { createOldEngine, OLD_STATEMENT_SOURCE, OldRefusal };
+export { createOldEngine, OldRefusal };
